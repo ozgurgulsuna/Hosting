@@ -1,5 +1,7 @@
-# Photo in frame/inbox/ -> works.bmp (the Kindle frame fetches https://www.ozgurgulsuna.com/works.bmp
-# at its next wake). No AI: frame/frame.py is a fixed script (turn, crop, tones, 16 greys).
+# Photo in frame/inbox/NAME/ -> frame/NAME.bmp: one picture per frame Kindle (frame/frames.txt lists them;
+# each fetches https://www.ozgurgulsuna.com/frame/NAME.bmp at its next wake). A photo in frame/inbox/ itself
+# goes to the frame whose picture is oldest. works.bmp always gets a copy of the newest picture.
+# No AI: frame/frame.py is a fixed script (turn, crop, tones, 16 greys); frame/frames.py picks the frame.
 # Options come from words in the photo's file name, see frame/README.md.
 name: Frame picture
 
@@ -23,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: master          # the newest state, not the commit that started this run: an earlier run
+                               # (two uploads in a row) has already emptied the inbox and pushed
           fetch-depth: 50
           sparse-checkout: |
             /frame/
@@ -36,46 +40,48 @@ jobs:
       - name: Install Pillow
         run: pip install pillow==11.0.0 pillow-heif==0.18.0
 
-      - name: Pick the newest photo in frame/inbox/
+      - name: Which photo goes to which frame
         id: pick
         run: |
-          # newest added file that is still there (names may have spaces: "IMG_7900 left.jpg")
-          f=$(git -c core.quotePath=false log --diff-filter=A --name-only --format= -- frame/inbox | grep -v '\.keep$' |
-              while IFS= read -r p; do [ -f "$p" ] && { echo "$p"; break; }; done)
-          [ -n "$f" ] || f=$(git -c core.quotePath=false ls-files frame/inbox | grep -v '\.keep$' | tail -n 1)
-          [ -n "$f" ] || { echo "No photo in frame/inbox/, nothing to do"; exit 0; }
-          echo "Photo: $f"
-          echo "photo=$f" >> "$GITHUB_OUTPUT"
+          # one "frame<TAB>photo" line per frame that gets a picture (names may have spaces: "IMG_7900 left.jpg")
+          python frame/frames.py plan | tee plan.txt
+          [ -s plan.txt ] || { echo "No photo in frame/inbox/, nothing to do"; exit 0; }
+          echo "any=1" >> "$GITHUB_OUTPUT"
 
-      - name: Make the frame picture
-        if: steps.pick.outputs.photo != ''
-        env:
-          PHOTO: ${{ steps.pick.outputs.photo }}
+      - name: Make the frame pictures
+        if: steps.pick.outputs.any != ''
         run: |
-          mkdir -p out
-          python frame/frame.py "$PHOTO" --name-options --no-save --out out | tee out/report.txt
-          { echo '```'; cat out/report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          while IFS=$'\t' read -r frame photo; do
+            mkdir -p "out/$frame"
+            python frame/frame.py "$photo" --name-options --no-save --out "out/$frame" < /dev/null | tee "out/$frame/report.txt"
+            { echo "**$frame**"; echo '```'; cat "out/$frame/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done < plan.txt
 
-      - name: Publish, keep the preview, empty the inbox
-        if: steps.pick.outputs.photo != ''
-        env:
-          PHOTO: ${{ steps.pick.outputs.photo }}
+      - name: Publish, keep the previews, empty the inbox
+        if: steps.pick.outputs.any != ''
         run: |
-          bmp=$(ls out/*.bmp | head -n 1); name=$(basename "$bmp" .bmp)
-          cp "$bmp" works.bmp
-          cp out/previews/*_preview.png frame/previews/
-          echo "- $(date -u '+%Y-%m-%d %H:%M') UTC: $name (from $(basename "$PHOTO"))" >> frame/history.md
+          names=""
+          while IFS=$'\t' read -r frame photo; do
+            bmp=$(ls "out/$frame"/*.bmp | head -n 1); name=$(basename "$bmp" .bmp)
+            cp "$bmp" "frame/$frame.bmp"
+            cp "$bmp" works.bmp
+            cp "out/$frame"/previews/*_preview.png frame/previews/
+            python frame/frames.py set "$frame" "$name"
+            echo "- $(date -u '+%Y-%m-%d %H:%M') UTC: $name (from $(basename "$photo")) → $frame" >> frame/history.md
+            names="$names $name -> $frame,"
+          done < plan.txt
+          names="${names%,}"
           git config user.name "frame-inbox"
           git config user.email "frame-inbox@users.noreply.github.com"
           git -c core.quotePath=false ls-files -z frame/inbox | grep -zv '\.keep$' | xargs -0 -r git rm -q --
-          git add works.bmp frame/previews frame/history.md
-          git commit -q -m "Frame picture: $name"
+          git add works.bmp frame/*.bmp frame/frames.txt frame/previews frame/history.md
+          git commit -q -m "Frame picture:$names"
           git push -q origin HEAD:master
           md5sum works.bmp | cut -d' ' -f1 > want.md5
-          echo "name=$name" >> "$GITHUB_ENV"
+          echo "name=$names" >> "$GITHUB_ENV"
 
       - name: Rebuild the website
-        if: steps.pick.outputs.photo != ''
+        if: steps.pick.outputs.any != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -83,13 +89,14 @@ jobs:
           gh api -X POST "repos/${{ github.repository }}/pages/builds" --jq .status || echo "Pages build request failed"
 
       - name: Wait until the website serves it
-        if: steps.pick.outputs.photo != ''
+        if: steps.pick.outputs.any != ''
         run: |
+          # works.bmp is the last picture of this run: once it is live, the same build has the frames' files too
           want=$(cat want.md5)
           for i in $(seq 1 40); do
             got=$(curl -sf -H 'Cache-Control: no-cache' "https://www.ozgurgulsuna.com/works.bmp?t=$(date +%s)" | md5sum | cut -d' ' -f1)
             if [ "$got" = "$want" ]; then
-              echo "Live after $((i * 15)) s: https://www.ozgurgulsuna.com/works.bmp ($name)" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Live after $((i * 15)) s:$name" | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 15

@@ -2,7 +2,8 @@
 E Ink, write a preview, and (only with --publish) put it online.
 
     python scripts/frame.py PHOTO                    # check + make the picture + preview, nothing goes online
-    python scripts/frame.py PHOTO --publish          # same, then publish.py (www.ozgurgulsuna.com/works.bmp)
+    python scripts/frame.py PHOTO --publish          # same, then publish.py: to the frame with the oldest picture
+    python scripts/frame.py PHOTO --publish --to white   # ... or to the frame you name (frames.py list)
 
 Steps:
   1. Check   upright from the phone's rotation tag; size, brightness, contrast, noise; GPS warning.
@@ -207,6 +208,8 @@ def main():
     ap.add_argument("--sharpen", type=float, help="0 = off, 1 = normal (default), 2 = strong")
     ap.add_argument("--fresh", action="store_true", help="ignore saved settings")
     ap.add_argument("--publish", action="store_true", help="put the picture online after the preview")
+    ap.add_argument("--to", metavar="FRAME", help="with --publish: which frame gets it (default: the one whose "
+                    "picture is oldest)")
     ap.add_argument("--name-options", action="store_true",
                     help="read options from words in the file name (left/right/at30/fit/light/...), as the GitHub inbox does")
     ap.add_argument("--out", type=Path, default=OUT_DIR, help="folder for the picture (preview goes to OUT/previews)")
@@ -299,11 +302,12 @@ def main():
 
     # 5. Publish
     if a.publish:
-        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "publish.py"), str(bmp)])
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "publish.py"), str(bmp)]
+                           + (["--to", a.to] if a.to else []))
         sys.exit(r.returncode)
     if not a.name_options:                                             # (the GitHub inbox publishes by itself)
         print("not published. When the preview looks right:  python scripts/frame.py "
-              f"{a.photo} --publish")
+              f"{a.photo} --publish [--to FRAME]")
 
 
 if __name__ == "__main__":

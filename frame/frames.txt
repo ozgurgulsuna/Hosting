@@ -1,0 +1,5 @@
+# The frames and what each one shows. One line per frame: name, when its picture was published (UTC), picture.
+# frames.py rewrites the lines. Add a frame: add a line here and a folder frame/inbox/NAME/ with a .keep file.
+# Each frame Kindle fetches https://www.ozgurgulsuna.com/frame/NAME.bmp
+white      2026-11-29 07:00  cameras_2911
+black-two  2026-11-24 07:35  img_7882
