@@ -78,6 +78,17 @@
 <p id="verdict"></p>
 <p id="why"></p>
 
+<h2>Against one mug at a time</h2>
+<figure>
+  <svg id="cmp" class="tl" viewBox="0 0 640 88" role="img"></svg>
+</figure>
+
+<h2>Per mug</h2>
+<figure>
+  <svg id="curve" class="tl" viewBox="0 0 640 250" role="img"></svg>
+  <figcaption>Blue mugs each save at least 5 s, grey ones don't. The box is what I own.</figcaption>
+</figure>
+
 <h2>Notes</h2>
 <ul>
   <li>The washing never gets cheaper. Only the walk is shared out.</li>
@@ -85,12 +96,6 @@
   <li>The washing time isn't in the answer. Move that slider: the timeline changes, the verdict stays put.</li>
   <li>This assumes I can carry them all at once, but I can clip them to my belt.</li>
 </ul>
-
-<h2>Against one mug at a time</h2>
-<figure>
-  <svg id="cmp" class="tl" viewBox="0 0 640 88" role="img"></svg>
-  <figcaption id="cap"></figcaption>
-</figure>
 
 </main>
 <footer>Özgür Gülsuna</footer>
@@ -167,7 +172,38 @@
     head(cmp, 64, 'All in one trip', tripT);
     row(cmp, 74, 10, 0, b, scale, false);
     cmp.setAttribute('aria-label', 'One mug at a time takes ' + secs(oneT) + '. All in one trip takes ' + secs(tripT) + '.');
-    $('cap').textContent = cups === 1 ? 'With one mug there is nothing to share.' : secs(tripT / cups) + ' per mug instead of ' + secs(walk + wash) + '. ' + (cups - 1) + (cups === 2 ? ' walk' : ' walks') + ' saved.';
+
+    var cv = $('curve');
+    clear(cv);
+    var NMAX = 10, L = 44, R = 12, T = 16, B = 40, W = 640, H = 250;
+    var per = function (n) { return wash + walk / n; };
+    var peak = Math.max(per(1) * 1.1, 10), steps = [5, 10, 20, 25, 50, 100], st = 100, k;
+    for (k = 0; k < steps.length; k++) { if (peak / steps[k] <= 6) { st = steps[k]; break; } }
+    var ymax = Math.ceil(peak / st) * st;
+    var X = function (n) { return L + (n - 1) * (W - L - R) / (NMAX - 1); };
+    var Y = function (v) { return H - B - v * (H - T - B) / ymax; };
+    for (k = 0; k <= ymax; k += st) {
+      cv.appendChild(el('line', { x1: L, x2: W - R, y1: Y(k), y2: Y(k), stroke: '#2a2a2a', 'stroke-width': 1 }));
+      cv.appendChild(el('text', { x: L - 8, y: Y(k) + 4, 'text-anchor': 'end', 'font-size': 11, fill: DIM }, k));
+    }
+    for (k = 1; k <= NMAX; k++) cv.appendChild(el('text', { x: X(k), y: H - B + 18, 'text-anchor': 'middle', 'font-size': 11, fill: DIM }, k));
+    cv.appendChild(el('text', { x: (L + W - R) / 2, y: H - 4, 'text-anchor': 'middle', 'font-size': 11, fill: DIM }, 'mugs'));
+    cv.appendChild(el('text', { x: L, y: 10, 'font-size': 11, fill: DIM }, 'seconds per mug'));
+    cv.appendChild(el('line', { x1: L, x2: W - R, y1: Y(wash), y2: Y(wash), stroke: DIM, 'stroke-width': 1, 'stroke-dasharray': '6 4' }));
+    cv.appendChild(el('text', { x: W - R, y: Y(wash) + 14, 'text-anchor': 'end', 'font-size': 11, fill: DIM }, 'washing only, ' + secs(wash)));
+    var a1 = [], a2 = [], q, cutN = Math.min(best, NMAX);
+    for (q = 1; q <= NMAX + 1e-9; q += 0.05) {
+      var pt = X(q).toFixed(1) + ',' + Y(per(q)).toFixed(1);
+      if (q <= cutN + 1e-9) a1.push(pt);
+      if (q >= cutN - 1e-9) a2.push(pt);
+    }
+    if (a2.length > 1) cv.appendChild(el('polyline', { points: a2.join(' '), fill: 'none', stroke: '#5a5a5a', 'stroke-width': 2 }));
+    if (a1.length > 1) cv.appendChild(el('polyline', { points: a1.join(' '), fill: 'none', stroke: COL.there, 'stroke-width': 3 }));
+    for (k = 1; k <= NMAX; k++) cv.appendChild(el('rect', { x: X(k) - 4, y: Y(per(k)) - 4, width: 8, height: 8, fill: k <= best ? COL.there : '#5a5a5a' }));
+    cv.appendChild(el('rect', { x: X(cups) - 9, y: Y(per(cups)) - 9, width: 18, height: 18, fill: 'none', stroke: FG, 'stroke-width': 1.5 }));
+    var rt = cups > NMAX - 1;
+    cv.appendChild(el('text', { x: X(cups) + (rt ? -14 : 14), y: Y(per(cups)) - 12, 'text-anchor': rt ? 'end' : 'start', 'font-size': 14, 'font-weight': 700, fill: FG }, secs(per(cups))));
+    cv.setAttribute('aria-label', 'Time per mug falls from ' + secs(per(1)) + ' with one mug towards ' + secs(wash) + '. With ' + cups + ' mugs it is ' + secs(per(cups)) + '.');
 
     var vd = $('verdict');
     while (vd.firstChild) vd.removeChild(vd.firstChild);
