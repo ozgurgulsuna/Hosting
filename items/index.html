@@ -46,6 +46,10 @@ button { cursor: pointer; }
 .how .seg { flex-wrap: wrap; }
 .how input, .add .how input[type="text"], .edit .how input { flex: 1 1 160px; width: auto; padding: 0 12px; min-height: 34px; }
 .edit .how { flex: 1 1 100%; gap: 8px; }
+.find { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.find input { flex: 1 1 150px; min-width: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 0; background: var(--surface); }
+.find .seg { background: var(--surface); flex-wrap: wrap; }
+.find .seg button { padding: 5px 9px; font-size: 0.85rem; }
 .status { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }
 .status.err { color: var(--danger); }
 .list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 2px solid var(--line); border-radius: 0; }
@@ -165,6 +169,10 @@ input.guess { font-style: italic; color: var(--muted); }
 
   <div class="tally" id="tally" role="group" aria-label="Filter"></div>
   <div class="tally" id="catTally" role="group" aria-label="Filter by category"></div>
+  <div class="find">
+    <input type="search" id="search" placeholder="Search" aria-label="Search items" autocomplete="off">
+    <div class="seg" id="sortSeg" role="group" aria-label="Sort by"></div>
+  </div>
   <div class="volume" id="volume"></div>
   <div class="status" id="status" role="status"></div>
   <ul class="list" id="list"></ul>
@@ -235,7 +243,7 @@ input.guess { font-style: italic; color: var(--muted); }
     return { flight: ok(flight) ? flight : CARRY.flight, car: ok(car) ? car : CARRY.car, pack: pack >= 1 && pack <= 10 ? pack : CARRY.pack };
   }
   var state = { title: "Items", items: [], cats: [], carry: cleanCarry() };
-  var filter = "all", catFilter = "", openId = null, confirmId = null, pendingImport = null, clearArmed = false, storageOk = true;
+  var filter = "all", catFilter = "", query = "", sortBy = "use", sortFlip = false, openId = null, confirmId = null, pendingImport = null, clearArmed = false, storageOk = true;
 
   function setStatus(text, err) { statusEl.textContent = text || ""; statusEl.classList.toggle("err", !!err); }
 
@@ -453,6 +461,41 @@ input.guess { font-style: italic; color: var(--muted); }
     var b = e.target.closest("button"); if (!b) return;
     catFilter = catFilter === b.dataset.c ? "" : b.dataset.c; render(); // tap the active one again to clear
   });
+  // Sort options. Each compares in its natural direction (shown by the arrow); tapping the active
+  // one again flips it. Ties fall back to the name.
+  var MISS_RANK = { yes: 3, bit: 2, no: 1, "": 1 };
+  var SORTS = {
+    use: { label: "Use", arrow: "↓", cmp: function (a, b) { return b.freq - a.freq; } },
+    name: { label: "Name", arrow: "↑", cmp: function (a, b) { return 0; } },
+    size: { label: "Size", arrow: "↓", cmp: function (a, b) { return volL(b) - volL(a); } },
+    miss: { label: "Miss", arrow: "↓", cmp: function (a, b) { return MISS_RANK[b.miss] - MISS_RANK[a.miss]; } },
+    cat: { label: "Category", arrow: "↑", cmp: function (a, b) { return (!a.cat - !b.cat) || a.cat.localeCompare(b.cat); } },
+    added: { label: "Newest", arrow: "↓", cmp: function (a, b) { return state.items.indexOf(b) - state.items.indexOf(a); } }
+  };
+  function sortRows(rows) {
+    var cmp = SORTS[sortBy].cmp, dir = sortFlip ? -1 : 1;
+    return rows.sort(function (a, b) { return dir * (cmp(a, b) || a.name.localeCompare(b.name)); });
+  }
+  function renderSort() {
+    var box = $("sortSeg"); box.textContent = "";
+    Object.keys(SORTS).forEach(function (k) {
+      var on = sortBy === k, arrow = on ? " " + (sortFlip ? (SORTS[k].arrow === "↓" ? "↑" : "↓") : SORTS[k].arrow) : "";
+      var b = el("button", "", SORTS[k].label + arrow); b.type = "button"; b.dataset.v = k; b.setAttribute("aria-pressed", on ? "true" : "false");
+      box.appendChild(b);
+    });
+  }
+  $("sortSeg").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (sortBy === b.dataset.v) sortFlip = !sortFlip; else { sortBy = b.dataset.v; sortFlip = false; }
+    render();
+  });
+  // Search looks in everything written on an item; every typed word has to appear somewhere.
+  function matches(it) {
+    if (!query) return true;
+    var hay = [it.name, it.cat, it.alt, it.note, it.supp.join(" "), it.decision === "leave" ? howText(it) : "", DEC[it.decision] || "", FREQ[it.freq]].join(" ").toLowerCase();
+    return query.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+  }
+  $("search").addEventListener("input", function () { query = $("search").value.trim().toLowerCase(); render(); });
   function renderVolume() {
     var v = { pack: 0, home: 0, leave: 0, "": 0 }, unsized = 0;
     state.items.forEach(function (i) { var l = volL(i); if (l) v[i.decision] += l; else unsized++; });
@@ -490,9 +533,10 @@ input.guess { font-style: italic; color: var(--muted); }
   tallyEl.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; filter = b.dataset.f; render(); });
 
   function render() {
-    renderTally(); renderCatTally(); renderVolume(); renderCarry();
-    var rows = state.items.slice().sort(function (a, b) { return (b.freq - a.freq) || a.name.localeCompare(b.name); })
+    renderTally(); renderCatTally(); renderSort(); renderVolume(); renderCarry();
+    var rows = sortRows(state.items.slice())
       .filter(function (i) {
+        if (!matches(i)) return false;
         if (catFilter && i.cat !== catFilter) return false;
         if (filter === "daily") return i.freq === 5;
         if (DEC.hasOwnProperty(filter)) return i.decision === filter;
@@ -500,7 +544,7 @@ input.guess { font-style: italic; color: var(--muted); }
       });
     listEl.textContent = "";
     if (!rows.length) {
-      listEl.appendChild(el("li", "empty", state.items.length ? "Nothing in this filter." : "No items yet. Start with what you touch every day: add it above."));
+      listEl.appendChild(el("li", "empty", state.items.length ? (query ? "Nothing matches the search." : "Nothing in this filter.") : "No items yet. Start with what you touch every day: add it above."));
       return;
     }
     rows.forEach(function (it) {
