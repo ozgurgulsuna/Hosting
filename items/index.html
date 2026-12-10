@@ -39,6 +39,13 @@ button { cursor: pointer; }
 .tally { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 0; padding: 5px 12px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { background: var(--pressed); color: var(--on-accent); font-weight: 700; }
+.chip.cat { border-color: transparent; }
+.chip.cat[aria-pressed="true"] { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.tally:empty { display: none; }
+.how { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+.how .seg { flex-wrap: wrap; }
+.how input, .add .how input[type="text"], .edit .how input { flex: 1 1 160px; width: auto; padding: 0 12px; min-height: 34px; }
+.edit .how { flex: 1 1 100%; gap: 8px; }
 .status { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }
 .status.err { color: var(--danger); }
 .list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 2px solid var(--line); border-radius: 0; }
@@ -59,7 +66,8 @@ button { cursor: pointer; }
 .dec-btn.none { color: var(--muted); font-weight: 500; border-style: dashed; }
 .tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .tag { border: 1px solid var(--line); background: transparent; padding: 2px 9px; font-size: 0.8rem; }
-.tag.cat { background: var(--accent); font-weight: 600; }
+.tag.cat { background: var(--accent); font-weight: 600; border-color: transparent; }
+.sw { display: inline-block; width: 11px; height: 11px; margin-right: 9px; vertical-align: -1px; }
 .combo { position: relative; }
 .edit .combo { flex: 1 1 180px; min-width: 0; display: flex; }
 .edit .combo input { flex: 1 1 auto; width: 100%; }
@@ -106,7 +114,16 @@ input.guess { font-style: italic; color: var(--muted); }
     <div class="combo"><input type="text" id="newCat" placeholder="Category, optional (type to search, or add your own)" maxlength="40" aria-label="Category" role="combobox" aria-expanded="false" aria-autocomplete="list"></div>
     <input type="text" id="newAlt" placeholder="Alternative, optional (e.g. body towel works for face at first)" maxlength="300" aria-label="Alternative">
     <input type="text" id="newSupp" placeholder="Supplements it needs, optional, comma separated (e.g. blades, charger)" maxlength="300" aria-label="Supplements">
-    <input type="text" id="newGive" placeholder="Give to, optional (who could use it)" maxlength="120" aria-label="Give to">
+    <div class="how">
+      <div class="seg" id="newHow" role="group" aria-label="Leaving it how">
+        <button type="button" data-v="give" aria-pressed="false">Give</button>
+        <button type="button" data-v="sell" aria-pressed="false">Sell</button>
+        <button type="button" data-v="donate" aria-pressed="false">Donate</button>
+        <button type="button" data-v="recycle" aria-pressed="false">Recycle</button>
+        <button type="button" data-v="throw" aria-pressed="false">Throw away</button>
+      </div>
+      <input type="text" id="newHowNote" maxlength="120">
+    </div>
     <div class="add-row">
       <span class="field">
       <span class="label">Miss it</span>
@@ -147,6 +164,7 @@ input.guess { font-style: italic; color: var(--muted); }
   </form>
 
   <div class="tally" id="tally" role="group" aria-label="Filter"></div>
+  <div class="tally" id="catTally" role="group" aria-label="Filter by category"></div>
   <div class="volume" id="volume"></div>
   <div class="status" id="status" role="status"></div>
   <ul class="list" id="list"></ul>
@@ -184,6 +202,19 @@ input.guess { font-style: italic; color: var(--muted); }
   var KEY = "items.v1", OLD_KEYS = ["list.v1", "lister.v1"]; // OLD_KEYS: data saved under the earlier names List and Lister
   // Where an item goes: Pack = comes with me by plane, Home = hometown by car, Leave = given away or discarded.
   var DEC = { pack: "Pack", home: "Home", leave: "Leave" }, DEC_ORDER = ["pack", "home", "leave"];
+  // How a left item goes; Give is the default. "ask" is the prompt of the detail box next to the buttons.
+  var HOW = {
+    give: { label: "Give", ask: "Person's name", join: " to: " }, sell: { label: "Sell", ask: "Approx. price", join: " for ≈ " },
+    donate: { label: "Donate", ask: "Where to", join: " to: " }, recycle: { label: "Recycle" }, throw: { label: "Throw away" }
+  };
+  function syncHow(v, note) { // show the detail box only for methods that have a detail, with the right prompt
+    var ask = HOW[v] && HOW[v].ask;
+    note.hidden = !ask; if (ask) { note.placeholder = ask; note.setAttribute("aria-label", ask); } else note.value = "";
+  }
+  function howText(it) {
+    var h = HOW[it.how]; if (!h) return "";
+    return h.label + (h.join && it.howNote ? h.join + it.howNote : "");
+  }
   var FREQ = { 5: "daily", 4: "weekly", 3: "monthly", 2: "yearly", 1: "rarely" };
   var MISS = { yes: "Yes", bit: "A bit", no: "No" }, HEART = { yes: "♥♥", bit: "♥", no: "♡" };
   // Size: width x height x depth in cm gives litres; the litres are placed on a 1-5 scale.
@@ -204,7 +235,7 @@ input.guess { font-style: italic; color: var(--muted); }
     return { flight: ok(flight) ? flight : CARRY.flight, car: ok(car) ? car : CARRY.car, pack: pack >= 1 && pack <= 10 ? pack : CARRY.pack };
   }
   var state = { title: "Items", items: [], cats: [], carry: cleanCarry() };
-  var filter = "all", openId = null, confirmId = null, pendingImport = null, clearArmed = false, storageOk = true;
+  var filter = "all", catFilter = "", openId = null, confirmId = null, pendingImport = null, clearArmed = false, storageOk = true;
 
   function setStatus(text, err) { statusEl.textContent = text || ""; statusEl.classList.toggle("err", !!err); }
 
@@ -230,7 +261,9 @@ input.guess { font-style: italic; color: var(--muted); }
         decision: v.decision === "keep" ? "pack" : DEC.hasOwnProperty(v.decision) ? v.decision : "",
         note: String(v.note == null ? "" : v.note).slice(0, 300),
         alt: String(v.alt == null ? "" : v.alt).slice(0, 300),
-        giveTo: String(v.giveTo == null ? "" : v.giveTo).trim().slice(0, 120),
+        // giveTo is the old free-text "Give to" box: it becomes Give with that text as the name.
+        how: HOW.hasOwnProperty(v.how) ? v.how : (v.decision === "leave" || (v.giveTo && String(v.giveTo).trim()) ? "give" : ""),
+        howNote: String(v.howNote != null ? v.howNote : v.giveTo == null ? "" : v.giveTo).trim().slice(0, 120),
         supp: parseSupp(v.supp),
         miss: MISS.hasOwnProperty(v.miss) ? v.miss : "",
         w: dimNum(v.w), h: dimNum(v.h), d: dimNum(v.d)
@@ -264,6 +297,20 @@ input.guess { font-style: italic; color: var(--muted); }
     });
   }
   wireSeg($("newFreq")); wireSeg($("newDec")); wireSeg($("newMiss"));
+  function pressSeg(el, v) { el.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.v === v ? "true" : "false"); }); }
+  // Picking Give / Sell / Throw away means the item is left; picking Pack or Home afterwards clears the method.
+  wireSeg($("newHow"));
+  // "Leave by" is always on screen. Give is the default: choosing Leave presses it, and typing a
+  // name or clicking any method marks the item as Leave, so nothing needs a second click.
+  function showNewHow() {
+    if (segValue($("newDec")) !== "leave") clearSeg($("newHow"));
+    else if (!segValue($("newHow"))) pressSeg($("newHow"), "give");
+    syncHow(segValue($("newHow")) || "give", $("newHowNote"));
+  }
+  $("newHow").addEventListener("click", function () { if (segValue($("newHow"))) pressSeg($("newDec"), "leave"); showNewHow(); });
+  $("newHowNote").addEventListener("input", function () { if ($("newHowNote").value && segValue($("newDec")) !== "leave") { pressSeg($("newDec"), "leave"); showNewHow(); } });
+  $("newDec").addEventListener("click", function () { if (segValue($("newDec")) !== "leave") $("newHowNote").value = ""; showNewHow(); });
+  showNewHow();
   function clearSeg(el) { el.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", "false"); }); }
 
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -286,6 +333,19 @@ input.guess { font-style: italic; color: var(--muted); }
     ["Health", ["vitamin", "medicine", "pill", "bandage", "thermometer", "first aid", "first-aid", "supplement"]],
     ["Documents", ["passport", "diploma", "certificate", "contract", "id card", "license", "licence"]]
   ];
+  // One light tint per category, all readable under the dark text. Categories the user adds
+  // get a tint from EXTRA_TINTS, picked from the name so it stays the same every time.
+  var CAT_TINT = {
+    "bathroom": "#bfe3f5", "books & paper": "#ead9b8", "cleaning": "#c4efe2", "clothes": "#f8c8dd",
+    "decor": "#e2cff6", "documents": "#dcdcdc", "electronics": "#c6d0f8", "furniture": "#e3bd9b",
+    "health": "#f8bcb3", "kitchen": "#ffc98f", "sports & hobby": "#c6eca8", "tools": "#bcc8d1"
+  };
+  var EXTRA_TINTS = ["#a9e1e1", "#f3d3a6", "#d2c4f2", "#b3e2b6", "#f1bbd9", "#cddba6", "#abcaf1", "#e9c3b4"];
+  function catColor(name) {
+    var k = String(name || "").toLowerCase(); if (CAT_TINT[k]) return CAT_TINT[k];
+    var h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
+    return EXTRA_TINTS[h % EXTRA_TINTS.length];
+  }
   function allCats() {
     var seen = {}, out = [];
     DEFAULT_CATS.concat(state.cats, state.items.map(function (i) { return i.cat; })).forEach(function (c) {
@@ -324,6 +384,7 @@ input.guess { font-style: italic; color: var(--muted); }
     function pick(o) {
       input.value = o.isNew ? useCat(o.value) : o.value; if (o.isNew) save();
       input.classList.remove("guess"); input.dataset.touched = "1"; close();
+      input.dispatchEvent(new Event("change", { bubbles: true }));
     }
     function open() {
       // A guessed value is only a suggestion, so it does not narrow the list.
@@ -335,6 +396,7 @@ input.guess { font-style: italic; color: var(--muted); }
       ul.textContent = ""; active = -1;
       opts.forEach(function (o, i) {
         var li = el("li", o.isNew ? "new" : "", o.isNew ? 'Add "' + o.value + '"' : o.value);
+        if (!o.isNew) { var sw = el("i", "sw"); sw.style.background = catColor(o.value); li.insertBefore(sw, li.firstChild); }
         li.setAttribute("role", "option"); li.dataset.i = i; ul.appendChild(li);
       });
       ul.hidden = !opts.length; input.setAttribute("aria-expanded", opts.length ? "true" : "false");
@@ -375,6 +437,22 @@ input.guess { font-style: italic; color: var(--muted); }
       tallyEl.appendChild(b);
     });
   }
+  // Second chip row: one chip per category in use. It narrows whatever the first row shows.
+  function renderCatTally() {
+    var counts = {}, box = $("catTally");
+    state.items.forEach(function (i) { if (i.cat) counts[i.cat] = (counts[i.cat] || 0) + 1; });
+    if (catFilter && !counts[catFilter]) catFilter = ""; // its last item was removed or recategorised
+    box.textContent = "";
+    Object.keys(counts).sort(function (a, b) { return a.localeCompare(b); }).forEach(function (c) {
+      var b = el("button", "chip cat", c + " " + counts[c]); b.type = "button"; b.dataset.c = c; b.style.background = catColor(c);
+      b.setAttribute("aria-pressed", catFilter === c ? "true" : "false");
+      box.appendChild(b);
+    });
+  }
+  $("catTally").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    catFilter = catFilter === b.dataset.c ? "" : b.dataset.c; render(); // tap the active one again to clear
+  });
   function renderVolume() {
     var v = { pack: 0, home: 0, leave: 0, "": 0 }, unsized = 0;
     state.items.forEach(function (i) { var l = volL(i); if (l) v[i.decision] += l; else unsized++; });
@@ -412,9 +490,10 @@ input.guess { font-style: italic; color: var(--muted); }
   tallyEl.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; filter = b.dataset.f; render(); });
 
   function render() {
-    renderTally(); renderVolume(); renderCarry();
+    renderTally(); renderCatTally(); renderVolume(); renderCarry();
     var rows = state.items.slice().sort(function (a, b) { return (b.freq - a.freq) || a.name.localeCompare(b.name); })
       .filter(function (i) {
+        if (catFilter && i.cat !== catFilter) return false;
         if (filter === "daily") return i.freq === 5;
         if (DEC.hasOwnProperty(filter)) return i.decision === filter;
         return true;
@@ -436,19 +515,19 @@ input.guess { font-style: italic; color: var(--muted); }
       dec.type = "button"; dec.dataset.act = "dec"; dec.dataset.id = it.id;
       li.appendChild(name); li.appendChild(meter); li.appendChild(dec);
       var tags = el("div", "tags");
-      var ms = el("button", "tag" + (it.miss ? "" : " unset")); ms.appendChild(el("span", "heart", it.miss ? HEART[it.miss] : "♡?"));
-      ms.title = it.miss ? "Would I miss it: " + MISS[it.miss] : "Would I miss it? Tap to set"; ms.setAttribute("aria-label", ms.title + (it.miss ? ". Tap to change." : "")); ms.type = "button"; ms.dataset.act = "miss"; ms.dataset.id = it.id;
+      var ms = el("button", "tag"); ms.appendChild(el("span", "heart", HEART[it.miss] || HEART.no)); // not set reads as "would not miss"
+      ms.title = "Would I miss it: " + (MISS[it.miss] || MISS.no); ms.setAttribute("aria-label", ms.title + ". Tap to change."); ms.type = "button"; ms.dataset.act = "miss"; ms.dataset.id = it.id;
       var vl = volL(it), lv = sizeLevel(vl);
       var sz = el("button", "tag" + (vl ? "" : " unset")); sz.type = "button"; sz.dataset.act = "open"; sz.dataset.id = it.id;
       if (vl) {
         var sc = el("span", "scale"); for (var j = 1; j <= 5; j++) sc.appendChild(el("i", j <= lv ? "on" : "")); sz.appendChild(sc);
         sz.appendChild(document.createTextNode(it.w + " × " + it.h + " × " + it.d + " cm · " + fmtVol(vl) + " · size " + lv + " of 5"));
       } else sz.textContent = "Size?";
-      if (it.cat) { var ct = el("button", "tag cat", it.cat); ct.type = "button"; ct.dataset.act = "open"; ct.dataset.id = it.id; ct.title = "Category. Tap to edit."; tags.appendChild(ct); }
+      if (it.cat) { var ct = el("button", "tag cat", it.cat); ct.style.background = catColor(it.cat); ct.type = "button"; ct.dataset.act = "open"; ct.dataset.id = it.id; ct.title = "Category. Tap to edit."; tags.appendChild(ct); }
       tags.appendChild(ms); tags.appendChild(sz); li.appendChild(tags);
       if (it.alt && openId !== it.id) li.appendChild(el("div", "note alt", "Instead: " + it.alt));
       if (it.supp.length && openId !== it.id) li.appendChild(el("div", "note supp", "Needs: " + it.supp.join(" · ")));
-      if (it.giveTo && openId !== it.id) li.appendChild(el("div", "note give", "Give to: " + it.giveTo));
+      if (it.decision === "leave" && it.how && openId !== it.id) li.appendChild(el("div", "note give", howText(it)));
       if (it.note && openId !== it.id) li.appendChild(el("div", "note", it.note));
       if (openId === it.id) {
         var ed = el("div", "edit");
@@ -458,7 +537,16 @@ input.guess { font-style: italic; color: var(--muted); }
         var nt = el("input"); nt.type = "text"; nt.value = it.note || ""; nt.maxLength = 300; nt.placeholder = "Note"; nt.id = "edit-note"; nt.setAttribute("aria-label", "Note");
         var al = el("input"); al.type = "text"; al.value = it.alt || ""; al.maxLength = 300; al.placeholder = "Alternative (what I could use instead)"; al.id = "edit-alt"; al.setAttribute("aria-label", "Alternative");
         var sp = el("input"); sp.type = "text"; sp.value = it.supp.join(", "); sp.maxLength = 300; sp.placeholder = "Supplements it needs, comma separated"; sp.id = "edit-supp"; sp.setAttribute("aria-label", "Supplements");
-        var gv = el("input"); gv.type = "text"; gv.value = it.giveTo || ""; gv.maxLength = 120; gv.placeholder = "Give to (who could use it)"; gv.id = "edit-give"; gv.setAttribute("aria-label", "Give to");
+        var gv = el("span", "how"), hs = el("div", "seg"), hn = el("input"); hs.id = "edit-how"; hs.setAttribute("role", "group"); hs.setAttribute("aria-label", "Leaving it how");
+        var cur = it.decision === "leave" ? (it.how || "give") : ""; // nothing pressed while the item is not being left
+        Object.keys(HOW).forEach(function (k) { var hb = el("button", "", HOW[k].label); hb.type = "button"; hb.dataset.v = k; hb.setAttribute("aria-pressed", k === cur ? "true" : "false"); hs.appendChild(hb); });
+        hn.type = "text"; hn.id = "edit-how-note"; hn.maxLength = 120; hn.value = cur ? it.howNote : ""; syncHow(cur, hn);
+        // One click picks the method (and so marks the item as left), then stores it like any other field.
+        hs.addEventListener("click", function (e) {
+          var hb = e.target.closest("button"); if (!hb) return;
+          pressSeg(hs, hb.dataset.v); syncHow(hb.dataset.v, hn); hs.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        gv.appendChild(hs); gv.appendChild(hn);
         var dm = el("span", "dims");
         [["w", "W", "Width"], ["h", "H", "Height"], ["d", "D", "Depth"]].forEach(function (f, k) {
           if (k) dm.appendChild(el("span", "", "×"));
@@ -466,28 +554,49 @@ input.guess { font-style: italic; color: var(--muted); }
           dm.appendChild(x);
         });
         dm.appendChild(el("span", "", "cm"));
-        var sv = el("button", "ghost", "Save"); sv.type = "button"; sv.dataset.act = "save"; sv.dataset.id = it.id;
         var del = el("button", "ghost danger", confirmId === it.id ? "Tap again to delete" : "Delete"); del.type = "button"; del.dataset.act = "del"; del.dataset.id = it.id;
-        ed.appendChild(n); ed.appendChild(cb); ed.appendChild(al); ed.appendChild(sp); ed.appendChild(gv); ed.appendChild(nt); ed.appendChild(dm); ed.appendChild(sv); ed.appendChild(del);
+        ed.appendChild(n); ed.appendChild(cb); ed.appendChild(al); ed.appendChild(sp); ed.appendChild(gv); ed.appendChild(nt); ed.appendChild(dm); ed.appendChild(del);
+        // Autosave: a field is stored as soon as it is changed and left; Enter stores and closes.
+        ed.addEventListener("change", function () {
+          commitOpen();
+          renderTally(); renderCatTally(); renderVolume(); renderCarry();
+          name.textContent = it.name; dec.className = "dec-btn " + (it.decision || "none"); dec.textContent = DEC[it.decision] || "Decide";
+        });
+        ed.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" && !e.defaultPrevented && e.target.tagName === "INPUT") { commitOpen(); openId = null; render(); }
+        });
         li.appendChild(ed);
       }
       listEl.appendChild(li);
     });
   }
 
+  // Stores whatever is in the open edit fields. An emptied name keeps the old name.
+  function commitOpen() {
+    var it = state.items.find(function (x) { return x.id === openId; }); if (!it || !$("edit-name")) return;
+    var val = function (id) { return ($(id).value || "").trim(); };
+    it.name = val("edit-name") || it.name; it.cat = useCat($("edit-cat").value);
+    it.alt = val("edit-alt"); it.note = val("edit-note"); it.supp = parseSupp($("edit-supp").value);
+    it.how = segValue($("edit-how")) || ""; it.howNote = it.how ? val("edit-how-note") : ""; if (it.how) it.decision = "leave";
+    it.w = dimNum($("edit-w").value); it.h = dimNum($("edit-h").value); it.d = dimNum($("edit-d").value);
+    save();
+  }
+  // A click anywhere outside the open item stores it and closes it. Capture phase, so this runs
+  // before the list's own click handler redraws the rows.
+  document.addEventListener("click", function (e) {
+    if (!openId || !$("edit-name")) return;
+    var open = $("edit-name").closest(".item");
+    if (open && !open.contains(e.target)) { commitOpen(); openId = null; confirmId = null; render(); }
+  }, true);
   listEl.addEventListener("click", function (e) {
     var b = e.target.closest("button[data-act]"); if (!b) return;
     var id = b.dataset.id, it = state.items.find(function (x) { return x.id === id; }); if (!it) return;
     var act = b.dataset.act;
+    if (openId) commitOpen();
     if (act === "open") { openId = openId === id ? null : id; confirmId = null; render(); return; }
     if (act === "freq") { it.freq = it.freq <= 1 ? 5 : it.freq - 1; }
     else if (act === "miss") { it.miss = it.miss === "yes" ? "bit" : it.miss === "bit" ? "no" : "yes"; }
-    else if (act === "dec") { it.decision = DEC_ORDER[(DEC_ORDER.indexOf(it.decision) + 1) % DEC_ORDER.length]; }
-    else if (act === "save") {
-      var nm = ($("edit-name").value || "").trim(); if (!nm) return;
-      it.name = nm; it.cat = useCat($("edit-cat").value); it.note = ($("edit-note").value || "").trim(); it.alt = ($("edit-alt").value || "").trim(); it.giveTo = ($("edit-give").value || "").trim(); it.supp = parseSupp($("edit-supp").value);
-      it.w = dimNum($("edit-w").value); it.h = dimNum($("edit-h").value); it.d = dimNum($("edit-d").value); openId = null;
-    }
+    else if (act === "dec") { it.decision = DEC_ORDER[(DEC_ORDER.indexOf(it.decision) + 1) % DEC_ORDER.length]; if (it.decision === "leave" && !it.how) it.how = "give"; }
     else if (act === "del") {
       if (confirmId !== id) { confirmId = id; render(); return; }
       state.items = state.items.filter(function (x) { return x.id !== id; }); confirmId = null; openId = null;
@@ -503,8 +612,8 @@ input.guess { font-style: italic; color: var(--muted); }
   $("addForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var input = $("newName"), name = (input.value || "").trim(); if (!name) return;
-    state.items.push({ id: newId(), name: name, cat: useCat($("newCat").value), freq: Number(segValue($("newFreq"))) || 5, decision: segValue($("newDec")) || "pack", note: "", alt: ($("newAlt").value || "").trim(), giveTo: ($("newGive").value || "").trim(), supp: parseSupp($("newSupp").value), miss: segValue($("newMiss")) || "", w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) });
-    input.value = ""; $("newCat").value = ""; $("newCat").classList.remove("guess"); $("newCat").dataset.touched = ""; $("newAlt").value = ""; $("newGive").value = ""; $("newSupp").value = ""; clearSeg($("newMiss")); $("newW").value = $("newH").value = $("newD").value = ""; showNewVol(); save(); if (storageOk) setStatus(""); render(); input.focus();
+    state.items.push({ id: newId(), name: name, cat: useCat($("newCat").value), freq: Number(segValue($("newFreq"))) || 5, decision: segValue($("newDec")) || "pack", note: "", alt: ($("newAlt").value || "").trim(), how: segValue($("newDec")) === "leave" ? segValue($("newHow")) || "give" : "", howNote: segValue($("newDec")) === "leave" ? ($("newHowNote").value || "").trim() : "", supp: parseSupp($("newSupp").value), miss: segValue($("newMiss")) || "", w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) });
+    input.value = ""; $("newCat").value = ""; $("newCat").classList.remove("guess"); $("newCat").dataset.touched = ""; $("newAlt").value = ""; pressSeg($("newHow"), "give"); $("newHowNote").value = ""; showNewHow(); $("newSupp").value = ""; clearSeg($("newMiss")); $("newW").value = $("newH").value = $("newD").value = ""; showNewVol(); save(); if (storageOk) setStatus(""); render(); input.focus();
   });
 
   titleEl.addEventListener("change", function () {
@@ -526,7 +635,7 @@ input.guess { font-style: italic; color: var(--muted); }
   });
   $("exportCsvBtn").addEventListener("click", function () {
     var q = function (s) { s = String(s); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-    var rows = ["Item,Category,Frequency,Decision,Would miss,W (cm),H (cm),D (cm),Volume (L),Size (1-5),Alternative,Supplements,Give to,Note"].concat(state.items.map(function (i) { return [q(i.name), q(i.cat), q(FREQ[i.freq]), q(DEC[i.decision] || ""), q(MISS[i.miss] || ""), i.w || "", i.h || "", i.d || "", volL(i) ? Math.round(volL(i) * 10) / 10 : "", sizeLevel(volL(i)) || "", q(i.alt), q(i.supp.join("; ")), q(i.giveTo), q(i.note)].join(","); }));
+    var rows = ["Item,Category,Frequency,Decision,Would miss,W (cm),H (cm),D (cm),Volume (L),Size (1-5),Alternative,Supplements,Leave how,Leave detail,Note"].concat(state.items.map(function (i) { return [q(i.name), q(i.cat), q(FREQ[i.freq]), q(DEC[i.decision] || ""), q(MISS[i.miss] || ""), i.w || "", i.h || "", i.d || "", volL(i) ? Math.round(volL(i) * 10) / 10 : "", sizeLevel(volL(i)) || "", q(i.alt), q(i.supp.join("; ")), q(i.decision === "leave" && HOW[i.how] ? HOW[i.how].label : ""), q(i.decision === "leave" ? i.howNote : ""), q(i.note)].join(","); }));
     download(fileBase() + ".csv", "﻿" + rows.join("\r\n"), "text/csv");
     setStatus("Exported " + state.items.length + " items as CSV.");
   });
