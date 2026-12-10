@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mug Math</title>
+<meta name="description" content="I have four office mugs and wash them together. A small sum on why one mug is never enough and more than four is too much.">
+<link rel="canonical" href="https://www.ozgurgulsuna.com/mug-math/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Mug Math">
+<meta property="og:description" content="I have four office mugs and wash them together. A small sum on why one mug is never enough and more than four is too much.">
+<meta property="og:url" content="https://www.ozgurgulsuna.com/mug-math/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Mug Math">
+<meta name="twitter:description" content="I have four office mugs and wash them together. A small sum on why one mug is never enough and more than four is too much.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #121212; --fg: #e0e0e0; --dim: #999; --line: #2a2a2a; --there: #3d8fe6; --wash: #e0e0e0; --back: #e6b23c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 Archivo, sans-serif; }
+  header, main, footer { max-width: 672px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 6px; }
+  header h1 { font-size: 0.85rem; font-weight: 700; margin: 0; padding-bottom: 6px; }
+  .meta { color: var(--dim); font-size: 0.85rem; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 2px 0; }
+  .meta div { max-width: 672px; margin: 0 auto; padding: 0 16px; }
+  .meta span + span { margin-left: 1.2em; }
+  main { padding-top: 28px; padding-bottom: 40px; }
+  h2 { font-size: 1rem; font-weight: 600; margin: 1.8em 0 0.3em; }
+  p { margin: 0.4em 0 0.8em; text-align: justify; }
+  ul, ol { margin: 0.3em 0 0.8em; padding-left: 1.2em; }
+  li { margin: 0.15em 0; }
+  code { font-size: 0.88em; background: #1e1e1e; padding: 1px 4px; border-radius: 3px; }
+  a { color: var(--dim); }
+  figure { margin: 1.4em 0; }
+  figcaption { color: var(--dim); font-size: 0.85rem; text-align: center; margin-top: 6px; }
+  footer { border-top: 1px solid var(--line); max-width: none; color: var(--dim); font-size: 0.85rem; padding: 14px 16px 40px; text-align: center; }
+
+  .knobs { display: grid; grid-template-columns: max-content minmax(0, 1fr) 4.5em; gap: 4px 14px; align-items: center; margin: 1em 0 0.6em; }
+  .knobs label { color: var(--dim); font-size: 0.85rem; }
+  .knobs output { font-size: 0.85rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .knobs .gap { grid-column: 1 / -1; border-top: 1px solid var(--line); margin: 6px 0; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 0; background: transparent; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 2px; background: #444; }
+  input[type=range]::-moz-range-track { height: 2px; background: #444; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 8px; height: 16px; margin-top: -7px; background: var(--fg); border: 0; border-radius: 0; }
+  input[type=range]::-moz-range-thumb { width: 8px; height: 16px; background: var(--fg); border: 0; border-radius: 0; }
+  svg.tl { display: block; width: 100%; height: auto; }
+  #trip { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  svg.tl text { font-family: Archivo, sans-serif; font-variant-numeric: tabular-nums; }
+  .key { color: var(--dim); font-size: 0.85rem; text-align: center; margin-top: 6px; }
+  .key i { display: inline-block; width: 10px; height: 10px; margin: 0 5px 0 14px; vertical-align: -1px; }
+  #verdict { font-size: 1.7rem; font-weight: 800; line-height: 1.2; text-align: left; margin: 0.9em 0 0.3em; }
+  #verdict em { font-style: normal; color: var(--there); }
+  #why { color: var(--dim); font-size: 0.85rem; text-align: left; }
+  @media (max-width: 480px) { #verdict { font-size: 1.35rem; } }
+</style>
+</head>
+<body>
+<header><h1>Mug Math</h1></header>
+<div class="meta"><div><span>Updated: 2026-12-10</span><span>~150 words</span></div></div>
+<main>
+
+<p>I noticed that I have four office mugs in use. I generally wash them together, which saves me some time. The sink is thirty seconds away and washing a mug takes forty, so with one mug I would walk more than I wash. How many mugs is the right number?</p>
+
+<figure>
+  <svg id="trip" class="tl" viewBox="0 0 640 84" role="img"></svg>
+  <div class="key"><i style="background:var(--there)"></i>go<i style="background:var(--wash)"></i>wash<i style="background:var(--back)"></i>back</div>
+  <figcaption>Drag a bracket to stretch it.</figcaption>
+</figure>
+
+<div class="knobs">
+  <label for="walk">Walk, each way</label><input id="walk" type="range" min="0" max="120" step="5" value="30"><output id="walkO"></output>
+  <label for="wash">Wash one mug</label><input id="wash" type="range" min="5" max="120" step="5" value="40"><output id="washO"></output>
+  <label for="cups">Mugs</label><input id="cups" type="range" min="1" max="10" step="1" value="4"><output id="cupsO"></output>
+</div>
+
+<p id="verdict"></p>
+<p id="why"></p>
+
+<h2>Notes</h2>
+<ul>
+  <li>The washing never gets cheaper. Only the walk is shared out.</li>
+  <li>A mug counts as worth it if it saves 5 seconds every time I use one.</li>
+  <li>The washing time isn't in the answer. Move that slider: the timeline changes, the verdict stays put.</li>
+  <li>This assumes I can carry them all at once, but I can clip them to my belt.</li>
+</ul>
+
+<h2>Against one mug at a time</h2>
+<figure>
+  <svg id="cmp" class="tl" viewBox="0 0 640 88" role="img"></svg>
+  <figcaption id="cap"></figcaption>
+</figure>
+
+</main>
+<footer>Özgür Gülsuna</footer>
+
+<script>
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  var COL = { there: '#3d8fe6', wash: '#e0e0e0', back: '#e6b23c' };
+  var DIM = '#999', FG = '#e0e0e0';
+  var NAME = { there: 'go', wash: 'wash', back: 'back' };
+  var WORTH = 5;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function num(v) { return (Math.round(v * 10) / 10).toString(); }
+  function secs(v) { return num(v) + ' s'; }
+  function el(name, attrs, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function clear(svg) { while (svg.firstChild) svg.removeChild(svg.firstChild); }
+
+  function row(svg, y, h, sw, segs, scale, labels) {
+    var x = 0;
+    segs.forEach(function (s) {
+      var w = s[1] * scale;
+      if (w > 0) {
+        var g = Math.min(3, w / 4), a = x + g + sw / 2, b = x + w - g - sw / 2;
+        if (b < a) { a = b = x + w / 2; }
+        if (labels) svg.appendChild(el('path', { d: 'M' + a + ' ' + y + 'V' + (y + h) + 'H' + b + 'V' + y, fill: 'none', stroke: COL[s[0]], 'stroke-width': sw, 'stroke-linecap': 'butt', 'stroke-linejoin': 'miter' }));
+        else svg.appendChild(el('rect', { x: x + g, y: y, width: Math.max(w - 2 * g, 0.5), height: h, fill: COL[s[0]] }));
+        if (labels && w > 38) {
+          svg.appendChild(el('text', { x: x + w / 2, y: y + h - 9, 'text-anchor': 'middle', 'font-size': w > 58 ? 18 : 13, 'font-weight': 700, fill: COL[s[0]] }, NAME[s[0]]));
+          svg.appendChild(el('text', { x: x + w / 2, y: y + h + 17, 'text-anchor': 'middle', 'font-size': 11, fill: DIM }, secs(s[1])));
+        }
+        if (labels) svg.appendChild(el('rect', { x: x, y: y - 6, width: w, height: h + 28, fill: 'transparent', 'data-kind': s[0] === 'wash' ? 'wash' : 'walk', style: 'cursor: ew-resize' }));
+      }
+      x += w;
+    });
+  }
+  function head(svg, y, title, total) {
+    svg.appendChild(el('text', { x: 0, y: y, 'font-size': 13, fill: FG }, title));
+    svg.appendChild(el('text', { x: 640, y: y, 'text-anchor': 'end', 'font-size': 13, 'font-weight': 600, fill: FG }, secs(total)));
+  }
+
+  var drag = null;
+  function draw() {
+    var one = +$('walk').value, wash = +$('wash').value, cups = +$('cups').value;
+    var walk = 2 * one;
+    var gain = function (n) { return n < 2 ? 0 : walk / (n * (n - 1)); };
+    var best = Math.max(1, Math.floor((1 + Math.sqrt(1 + 4 * walk / WORTH)) / 2 + 1e-9));
+    var tripT = walk + wash * cups, oneT = cups * (walk + wash);
+
+    $('walkO').textContent = secs(one);
+    $('washO').textContent = secs(wash);
+    $('cupsO').textContent = cups;
+
+    var a = [], b = [['there', one]], i;
+    for (i = 0; i < cups; i++) { a.push(['there', one], ['wash', wash], ['back', one]); b.push(['wash', wash]); }
+    b.push(['back', one]);
+
+    var top = $('trip');
+    clear(top);
+    head(top, 14, cups === 1 ? 'One mug' : cups + ' mugs, one trip', tripT);
+    row(top, 28, 30, 3, b, drag ? Math.min(drag.scale, 640 / tripT) : 640 / tripT, true);
+    top.setAttribute('aria-label', 'Timeline of one trip: walk there ' + secs(one) + ', ' + cups + ' washes of ' + secs(wash) + ', walk back ' + secs(one) + '. Total ' + secs(tripT) + '.');
+
+    var cmp = $('cmp');
+    clear(cmp);
+    var scale = 640 / oneT;
+    head(cmp, 14, 'One mug at a time', oneT);
+    row(cmp, 24, 10, 0, a, scale, false);
+    head(cmp, 64, 'All in one trip', tripT);
+    row(cmp, 74, 10, 0, b, scale, false);
+    cmp.setAttribute('aria-label', 'One mug at a time takes ' + secs(oneT) + '. All in one trip takes ' + secs(tripT) + '.');
+    $('cap').textContent = cups === 1 ? 'With one mug there is nothing to share.' : secs(tripT / cups) + ' per mug instead of ' + secs(walk + wash) + '. ' + (cups - 1) + (cups === 2 ? ' walk' : ' walks') + ' saved.';
+
+    var vd = $('verdict');
+    while (vd.firstChild) vd.removeChild(vd.firstChild);
+    var say = function (t, hot) {
+      var s = document.createElement(hot ? 'em' : 'span');
+      s.textContent = t;
+      vd.appendChild(s);
+    };
+    if (best <= 1) {
+      say('One mug is ');
+      say('plenty', true);
+      say('. The sink is right there.');
+      $('why').textContent = 'A second mug would save ' + secs(gain(2)) + ' per use. Not worth a shelf spot.';
+    } else {
+      say('One mug is never enough. More than ');
+      say(best === 2 ? 'two' : String(best), true);
+      say(' is always too much.');
+      $('why').textContent = 'Mug ' + best + ' still saves ' + secs(gain(best)) + ' per use. Mug ' + (best + 1) + ' would save only ' + secs(gain(best + 1)) + '.';
+    }
+  }
+
+  var trip = $('trip');
+  function setv(id, v) {
+    var e = $(id);
+    v = Math.min(+e.max, Math.max(+e.min, Math.round(v / +e.step) * +e.step));
+    if (+e.value !== v) { e.value = v; draw(); }
+  }
+  trip.addEventListener('pointerdown', function (ev) {
+    var kind = ev.target.getAttribute && ev.target.getAttribute('data-kind');
+    if (!kind) return;
+    ev.preventDefault();
+    var total = 2 * +$('walk').value + +$('wash').value * +$('cups').value;
+    drag = { kind: kind, x0: ev.clientX, v0: +$(kind).value, scale: 640 / total, px: trip.getBoundingClientRect().width / total };
+    trip.setPointerCapture(ev.pointerId);
+  });
+  trip.addEventListener('pointermove', function (ev) {
+    if (drag) setv(drag.kind, drag.v0 + (ev.clientX - drag.x0) / drag.px);
+  });
+  function drop() { if (drag) { drag = null; draw(); } }
+  trip.addEventListener('pointerup', drop);
+  trip.addEventListener('pointercancel', drop);
+
+  ['walk', 'wash', 'cups'].forEach(function (id) { $(id).addEventListener('input', draw); });
+  draw();
+})();
+</script>
+</body>
+</html>
