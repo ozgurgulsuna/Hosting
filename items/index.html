@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Items</title>
+<style>
+/* One narrow column: add bar, tally chips, dense rows (name | 5-step meter | keep/leave), data tools at the bottom.
+   All data stays in this browser (localStorage). Export/Import moves it between devices. No network requests. */
+:root {
+  --bg: #ffde21; --surface: #ffffff; --fg: #2b2600; --muted: #5c5300; --line: #b89600; --pressed: #f5b800; --heart: #d1002c;
+  --accent: #ffde21; --on-accent: #2b2600;
+  --meter-off: #d4d4d4; --danger: #b00020; color-scheme: light;
+  --font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.45; padding: 20px 16px 48px; }
+.wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
+.title { font: inherit; font-size: 1.6rem; font-weight: 800; color: inherit; background: transparent; border: 0; border-bottom: 2px solid transparent; width: 100%; padding: 0; }
+.title:hover, .title:focus { border-bottom-color: var(--line); outline: none; }
+.sub { color: var(--muted); margin: 2px 0 0; font-size: 0.87rem; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
+.add { background: var(--surface); border: 2px solid var(--line); border-radius: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.add input[type="text"] { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 0; background: var(--bg); }
+.add-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.field { display: inline-flex; align-items: center; gap: 10px; }
+.label { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 0; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 7px 11px; min-width: 38px; font-variant-numeric: tabular-nums; }
+#newFreq button { padding: 7px 8px; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.primary { margin-left: auto; border-radius: 0; padding: 9px 18px; background: var(--accent); color: var(--on-accent); border: 2px solid var(--line); font-weight: 700; }
+.tally { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 0; padding: 5px 12px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.chip[aria-pressed="true"] { background: var(--pressed); color: var(--on-accent); font-weight: 700; }
+.status { color: var(--muted); font-size: 0.85rem; min-height: 1.2em; }
+.status.err { color: var(--danger); }
+.list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 2px solid var(--line); border-radius: 0; overflow: hidden; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 12px; align-items: center; padding: 10px 12px; }
+.item + .item { border-top: 1px solid var(--line); }
+.name { min-width: 0; overflow-wrap: anywhere; font-weight: 500; border: 0; background: transparent; text-align: left; padding: 0; }
+.note { grid-column: 1 / -1; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.meter { display: inline-flex; gap: 3px; align-items: flex-end; border: 0; background: transparent; padding: 6px 2px; }
+.meter i { width: 5px; border-radius: 0; background: var(--meter-off); }
+.meter i:nth-child(1) { height: 6px; } .meter i:nth-child(2) { height: 9px; } .meter i:nth-child(3) { height: 12px; }
+.meter i:nth-child(4) { height: 15px; } .meter i:nth-child(5) { height: 18px; }
+.meter i.on { background: var(--line); }
+.meter b { font-weight: 500; font-size: 0.8rem; margin-left: 5px; color: var(--muted); width: 4.6em; white-space: nowrap; text-align: left; align-self: center; }
+.dec-btn { border: 1px solid var(--line); border-radius: 0; padding: 4px 12px; font-size: 0.82rem; font-weight: 600; background: transparent; min-width: 66px; }
+.dec-btn.keep { background: var(--accent); color: var(--on-accent); border-color: var(--line); }
+.dec-btn.leave { background: var(--surface); color: var(--muted); border-color: var(--line); }
+.dec-btn.none { color: var(--muted); font-weight: 500; border-style: dashed; }
+.tags { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { border: 1px solid var(--line); background: transparent; padding: 2px 9px; font-size: 0.8rem; }
+.tag.unset { border-style: dashed; color: var(--muted); }
+.heart { color: var(--heart); letter-spacing: 1px; }
+.dims { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.dims input, .edit .dims input { flex: 0 0 auto; width: 58px; padding: 7px 4px; border: 1px solid var(--line); background: var(--bg); text-align: center; }
+.dim-out { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.scale { display: inline-flex; gap: 2px; margin-right: 7px; vertical-align: middle; }
+.scale i { width: 7px; height: 7px; background: var(--meter-off); }
+.scale i.on { background: var(--line); }
+.volume { color: var(--fg); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.edit { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 4px; }
+.edit input { flex: 1 1 180px; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 0; background: var(--bg); }
+.ghost { border: 1px solid var(--line); background: transparent; border-radius: 0; padding: 6px 12px; font-size: 0.85rem; }
+.ghost.danger { color: var(--danger); }
+.empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
+@media (max-width: 420px) { .meter b { display: none; } .primary { width: 100%; margin-left: 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <input class="title" id="title" type="text" maxlength="80" aria-label="List title" value="Items">
+    <p class="sub">Saved in this browser only. Use Export and Import to move it.</p>
+  </header>
+
+  <form class="add" id="addForm" autocomplete="off">
+    <input type="text" id="newName" placeholder="Item, e.g. toothbrush" maxlength="120" aria-label="Item name">
+    <input type="text" id="newAlt" placeholder="Alternative, optional (e.g. body towel works for face at first)" maxlength="300" aria-label="Alternative">
+    <input type="text" id="newSupp" placeholder="Supplements it needs, optional, comma separated (e.g. blades, charger)" maxlength="300" aria-label="Supplements">
+    <input type="text" id="newGive" placeholder="Give to, optional (who could use it)" maxlength="120" aria-label="Give to">
+    <div class="add-row">
+      <span class="field">
+      <span class="label">Miss it</span>
+      <div class="seg" id="newMiss" data-optional role="group" aria-label="Would I miss it">
+        <button type="button" data-v="yes" aria-pressed="false" title="Yes, I would miss it" aria-label="Yes, I would miss it"><span class="heart">♥♥</span></button>
+        <button type="button" data-v="bit" aria-pressed="false" title="A bit" aria-label="I would miss it a bit"><span class="heart">♥</span></button>
+        <button type="button" data-v="no" aria-pressed="false" title="No, I would not miss it" aria-label="No, I would not miss it"><span class="heart">♡</span></button>
+      </div>
+      </span>
+      <span class="field">
+      <span class="label">Size</span>
+      <span class="dims" id="newDims">
+        <input type="number" id="newW" min="0" max="999" step="any" inputmode="decimal" placeholder="W" aria-label="Width in cm"><span>×</span>
+        <input type="number" id="newH" min="0" max="999" step="any" inputmode="decimal" placeholder="H" aria-label="Height in cm"><span>×</span>
+        <input type="number" id="newD" min="0" max="999" step="any" inputmode="decimal" placeholder="D" aria-label="Depth in cm"><span>cm</span>
+      </span>
+      </span>
+      <span class="dim-out" id="newVol" aria-live="polite"></span>
+    </div>
+    <div class="add-row">
+      <span class="field">
+      <span class="label">Use</span>
+      <div class="seg" id="newFreq" role="group" aria-label="How often used">
+        <button type="button" data-v="5" aria-pressed="true" title="Every day">Daily</button>
+        <button type="button" data-v="4" aria-pressed="false" title="Every week">Weekly</button>
+        <button type="button" data-v="3" aria-pressed="false" title="Every month">Monthly</button>
+        <button type="button" data-v="2" aria-pressed="false" title="A few times a year">Yearly</button>
+        <button type="button" data-v="1" aria-pressed="false" title="Almost never">Rarely</button>
+      </div>
+      </span>
+      <div class="seg dec" id="newDec" role="group" aria-label="Decision">
+        <button type="button" data-v="keep" aria-pressed="true">Keep</button>
+        <button type="button" data-v="leave" aria-pressed="false">Leave</button>
+      </div>
+      <button class="primary" type="submit">Add</button>
+    </div>
+  </form>
+
+  <div class="tally" id="tally" role="group" aria-label="Filter"></div>
+  <div class="volume" id="volume"></div>
+  <div class="status" id="status" role="status"></div>
+  <ul class="list" id="list"></ul>
+
+
+  <div class="tools">
+    <button class="ghost" id="exportBtn" type="button">Export JSON</button>
+    <button class="ghost" id="exportCsvBtn" type="button">Export CSV</button>
+    <button class="ghost" id="importBtn" type="button">Import JSON</button>
+    <button class="ghost danger" id="clearBtn" type="button">Clear list</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+</div>
+
+<script>
+(function () {
+  var KEY = "items.v1", OLD_KEYS = ["list.v1", "lister.v1"]; // OLD_KEYS: data saved under the earlier names List and Lister
+  var FREQ = { 5: "daily", 4: "weekly", 3: "monthly", 2: "yearly", 1: "rarely" };
+  var MISS = { yes: "Yes", bit: "A bit", no: "No" }, HEART = { yes: "♥♥", bit: "♥", no: "♡" };
+  // Size: width x height x depth in cm gives litres; the litres are placed on a 1-5 scale.
+  function dimNum(v) { v = Number(v); return v > 0 && v <= 999 ? Math.round(v * 10) / 10 : 0; }
+  function volL(it) { return it.w && it.h && it.d ? it.w * it.h * it.d / 1000 : 0; }
+  function sizeLevel(l) { return l <= 0 ? 0 : l <= 3 ? 1 : l <= 25 ? 2 : l <= 120 ? 3 : l <= 500 ? 4 : 5; }
+  function fmtVol(l) { return l >= 1000 ? (l / 1000).toFixed(1) + " m³" : l >= 100 ? (l / 1000).toFixed(2) + " m³" : l >= 10 ? Math.round(l) + " L" : (Math.round(l * 10) / 10) + " L"; }
+  var $ = function (id) { return document.getElementById(id); };
+  var listEl = $("list"), statusEl = $("status"), tallyEl = $("tally"), titleEl = $("title");
+  var state = { title: "Items", items: [] };
+  var filter = "all", openId = null, confirmId = null, pendingImport = null, clearArmed = false, storageOk = true;
+
+  function setStatus(text, err) { statusEl.textContent = text || ""; statusEl.classList.toggle("err", !!err); }
+
+  function clean(raw) {
+    var out = { title: "Items", items: [] };
+    if (!raw || typeof raw !== "object") return out;
+    if (typeof raw.title === "string" && raw.title.trim()) out.title = raw.title.trim().slice(0, 80);
+    var arr = Array.isArray(raw.items) ? raw.items : [];
+    arr.forEach(function (v) {
+      if (!v || typeof v !== "object") return;
+      var name = String(v.name == null ? "" : v.name).trim().slice(0, 120); if (!name) return;
+      var f = Math.round(Number(v.freq)); if (!(f >= 1 && f <= 5)) f = 3;
+      out.items.push({
+        id: typeof v.id === "string" && v.id ? v.id.slice(0, 40) : newId(),
+        name: name, freq: f,
+        decision: v.decision === "keep" || v.decision === "leave" ? v.decision : "",
+        note: String(v.note == null ? "" : v.note).slice(0, 300),
+        alt: String(v.alt == null ? "" : v.alt).slice(0, 300),
+        giveTo: String(v.giveTo == null ? "" : v.giveTo).trim().slice(0, 120),
+        supp: parseSupp(v.supp),
+        miss: MISS.hasOwnProperty(v.miss) ? v.miss : "",
+        w: dimNum(v.w), h: dimNum(v.h), d: dimNum(v.d)
+      });
+    });
+    return out;
+  }
+  // Supplements: the extras an item needs to work (shaver -> blades). Stored as a list of names.
+  function parseSupp(v) {
+    var arr = Array.isArray(v) ? v : String(v == null ? "" : v).split(",");
+    return arr.map(function (x) { return String(x == null ? "" : x).trim().slice(0, 80); }).filter(Boolean).slice(0, 20);
+  }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  function load() {
+    try { var s = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEYS[0]) || localStorage.getItem(OLD_KEYS[1]); if (s) state = clean(JSON.parse(s));
+      if (state.title === "My List") state.title = "Items"; /* old default heading */ }
+    catch (e) { storageOk = false; }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
+    catch (e) { storageOk = false; setStatus("This browser is not saving the list (private window or blocked storage). Export it before closing.", true); }
+  }
+
+  function segValue(el) { var b = el.querySelector('[aria-pressed="true"]'); return b ? b.dataset.v : null; }
+  function wireSeg(el) {
+    el.addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      var off = el.hasAttribute("data-optional") && b.getAttribute("aria-pressed") === "true"; // optional groups: tap again to unset
+      el.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b && !off ? "true" : "false"); });
+    });
+  }
+  wireSeg($("newFreq")); wireSeg($("newDec")); wireSeg($("newMiss"));
+  function clearSeg(el) { el.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", "false"); }); }
+
+  function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+  function renderTally() {
+    var keep = 0, leave = 0, daily = 0;
+    state.items.forEach(function (i) { if (i.decision === "keep") keep++; else if (i.decision === "leave") leave++; if (i.freq === 5) daily++; });
+    var defs = [["all", "All " + state.items.length], ["daily", "Daily " + daily], ["keep", "Keep " + keep], ["leave", "Leave " + leave]];
+    tallyEl.textContent = "";
+    defs.forEach(function (d) {
+      var b = el("button", "chip", d[1]); b.type = "button"; b.dataset.f = d[0];
+      b.setAttribute("aria-pressed", filter === d[0] ? "true" : "false");
+      tallyEl.appendChild(b);
+    });
+  }
+  function renderVolume() {
+    var v = { keep: 0, leave: 0, "": 0 }, unsized = 0;
+    state.items.forEach(function (i) { var l = volL(i); if (l) v[i.decision] += l; else unsized++; });
+    var parts = [];
+    if (v.keep) parts.push("Keep ≈ " + fmtVol(v.keep));
+    if (v.leave) parts.push("Leave ≈ " + fmtVol(v.leave));
+    if (v[""]) parts.push("Undecided ≈ " + fmtVol(v[""]));
+    if (parts.length && unsized) parts.push(unsized + " without a size");
+    $("volume").textContent = parts.join(" · ");
+  }
+  tallyEl.addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; filter = b.dataset.f; render(); });
+
+  function render() {
+    renderTally(); renderVolume();
+    var rows = state.items.slice().sort(function (a, b) { return (b.freq - a.freq) || a.name.localeCompare(b.name); })
+      .filter(function (i) {
+        if (filter === "daily") return i.freq === 5;
+        if (filter === "keep" || filter === "leave") return i.decision === filter;
+        return true;
+      });
+    listEl.textContent = "";
+    if (!rows.length) {
+      listEl.appendChild(el("li", "empty", state.items.length ? "Nothing in this filter." : "No items yet. Start with what you touch every day: add it above."));
+      return;
+    }
+    rows.forEach(function (it) {
+      var li = el("li", "item");
+      var name = el("button", "name", it.name); name.type = "button"; name.dataset.act = "open"; name.dataset.id = it.id;
+      name.setAttribute("aria-expanded", openId === it.id ? "true" : "false");
+      var meter = el("button", "meter"); meter.type = "button"; meter.dataset.act = "freq"; meter.dataset.id = it.id;
+      meter.setAttribute("aria-label", "Used " + FREQ[it.freq] + ". Tap to change.");
+      for (var k = 1; k <= 5; k++) meter.appendChild(el("i", k <= it.freq ? "on" : ""));
+      meter.appendChild(el("b", "", FREQ[it.freq]));
+      var dec = el("button", "dec-btn " + (it.decision || "none"), it.decision === "keep" ? "Keep" : it.decision === "leave" ? "Leave" : "Decide");
+      dec.type = "button"; dec.dataset.act = "dec"; dec.dataset.id = it.id;
+      li.appendChild(name); li.appendChild(meter); li.appendChild(dec);
+      var tags = el("div", "tags");
+      var ms = el("button", "tag" + (it.miss ? "" : " unset")); ms.appendChild(el("span", "heart", it.miss ? HEART[it.miss] : "♡?"));
+      ms.title = it.miss ? "Would I miss it: " + MISS[it.miss] : "Would I miss it? Tap to set"; ms.setAttribute("aria-label", ms.title + (it.miss ? ". Tap to change." : "")); ms.type = "button"; ms.dataset.act = "miss"; ms.dataset.id = it.id;
+      var vl = volL(it), lv = sizeLevel(vl);
+      var sz = el("button", "tag" + (vl ? "" : " unset")); sz.type = "button"; sz.dataset.act = "open"; sz.dataset.id = it.id;
+      if (vl) {
+        var sc = el("span", "scale"); for (var j = 1; j <= 5; j++) sc.appendChild(el("i", j <= lv ? "on" : "")); sz.appendChild(sc);
+        sz.appendChild(document.createTextNode(it.w + " × " + it.h + " × " + it.d + " cm · " + fmtVol(vl) + " · size " + lv + " of 5"));
+      } else sz.textContent = "Size?";
+      tags.appendChild(ms); tags.appendChild(sz); li.appendChild(tags);
+      if (it.alt && openId !== it.id) li.appendChild(el("div", "note alt", "Instead: " + it.alt));
+      if (it.supp.length && openId !== it.id) li.appendChild(el("div", "note supp", "Needs: " + it.supp.join(" · ")));
+      if (it.giveTo && openId !== it.id) li.appendChild(el("div", "note give", "Give to: " + it.giveTo));
+      if (it.note && openId !== it.id) li.appendChild(el("div", "note", it.note));
+      if (openId === it.id) {
+        var ed = el("div", "edit");
+        var n = el("input"); n.type = "text"; n.value = it.name; n.maxLength = 120; n.id = "edit-name"; n.setAttribute("aria-label", "Item name");
+        var nt = el("input"); nt.type = "text"; nt.value = it.note || ""; nt.maxLength = 300; nt.placeholder = "Note"; nt.id = "edit-note"; nt.setAttribute("aria-label", "Note");
+        var al = el("input"); al.type = "text"; al.value = it.alt || ""; al.maxLength = 300; al.placeholder = "Alternative (what I could use instead)"; al.id = "edit-alt"; al.setAttribute("aria-label", "Alternative");
+        var sp = el("input"); sp.type = "text"; sp.value = it.supp.join(", "); sp.maxLength = 300; sp.placeholder = "Supplements it needs, comma separated"; sp.id = "edit-supp"; sp.setAttribute("aria-label", "Supplements");
+        var gv = el("input"); gv.type = "text"; gv.value = it.giveTo || ""; gv.maxLength = 120; gv.placeholder = "Give to (who could use it)"; gv.id = "edit-give"; gv.setAttribute("aria-label", "Give to");
+        var dm = el("span", "dims");
+        [["w", "W", "Width"], ["h", "H", "Height"], ["d", "D", "Depth"]].forEach(function (f, k) {
+          if (k) dm.appendChild(el("span", "", "×"));
+          var x = el("input"); x.type = "number"; x.min = "0"; x.max = "999"; x.step = "any"; x.inputMode = "decimal"; x.placeholder = f[1]; x.id = "edit-" + f[0]; x.value = it[f[0]] || ""; x.setAttribute("aria-label", f[2] + " in cm");
+          dm.appendChild(x);
+        });
+        dm.appendChild(el("span", "", "cm"));
+        var sv = el("button", "ghost", "Save"); sv.type = "button"; sv.dataset.act = "save"; sv.dataset.id = it.id;
+        var del = el("button", "ghost danger", confirmId === it.id ? "Tap again to delete" : "Delete"); del.type = "button"; del.dataset.act = "del"; del.dataset.id = it.id;
+        ed.appendChild(n); ed.appendChild(al); ed.appendChild(sp); ed.appendChild(gv); ed.appendChild(nt); ed.appendChild(dm); ed.appendChild(sv); ed.appendChild(del);
+        li.appendChild(ed);
+      }
+      listEl.appendChild(li);
+    });
+  }
+
+  listEl.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-act]"); if (!b) return;
+    var id = b.dataset.id, it = state.items.find(function (x) { return x.id === id; }); if (!it) return;
+    var act = b.dataset.act;
+    if (act === "open") { openId = openId === id ? null : id; confirmId = null; render(); return; }
+    if (act === "freq") { it.freq = it.freq <= 1 ? 5 : it.freq - 1; }
+    else if (act === "miss") { it.miss = it.miss === "yes" ? "bit" : it.miss === "bit" ? "no" : "yes"; }
+    else if (act === "dec") { it.decision = it.decision === "keep" ? "leave" : "keep"; }
+    else if (act === "save") {
+      var nm = ($("edit-name").value || "").trim(); if (!nm) return;
+      it.name = nm; it.note = ($("edit-note").value || "").trim(); it.alt = ($("edit-alt").value || "").trim(); it.giveTo = ($("edit-give").value || "").trim(); it.supp = parseSupp($("edit-supp").value);
+      it.w = dimNum($("edit-w").value); it.h = dimNum($("edit-h").value); it.d = dimNum($("edit-d").value); openId = null;
+    }
+    else if (act === "del") {
+      if (confirmId !== id) { confirmId = id; render(); return; }
+      state.items = state.items.filter(function (x) { return x.id !== id; }); confirmId = null; openId = null;
+    }
+    save(); render();
+  });
+
+  function showNewVol() {
+    var l = volL({ w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) }), lv = sizeLevel(l);
+    $("newVol").textContent = l ? "= " + fmtVol(l) + " · size " + lv + " of 5" : "";
+  }
+  $("newDims").addEventListener("input", showNewVol);
+  $("addForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var input = $("newName"), name = (input.value || "").trim(); if (!name) return;
+    state.items.push({ id: newId(), name: name, freq: Number(segValue($("newFreq"))) || 5, decision: segValue($("newDec")) || "keep", note: "", alt: ($("newAlt").value || "").trim(), giveTo: ($("newGive").value || "").trim(), supp: parseSupp($("newSupp").value), miss: segValue($("newMiss")) || "", w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) });
+    input.value = ""; $("newAlt").value = ""; $("newGive").value = ""; $("newSupp").value = ""; clearSeg($("newMiss")); $("newW").value = $("newH").value = $("newD").value = ""; showNewVol(); save(); if (storageOk) setStatus(""); render(); input.focus();
+  });
+
+  titleEl.addEventListener("change", function () {
+    state.title = (titleEl.value || "").trim() || "Items"; titleEl.value = state.title; document.title = state.title; save();
+  });
+
+  function download(name, text, type) {
+    var url = URL.createObjectURL(new Blob([text], { type: type }));
+    var a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  function fileBase() {
+    var slug = state.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "items";
+    return slug + "-" + new Date().toISOString().slice(0, 10);
+  }
+  $("exportBtn").addEventListener("click", function () {
+    download(fileBase() + ".json", JSON.stringify({ app: "items", version: 1, exported: new Date().toISOString(), title: state.title, items: state.items }, null, 2), "application/json");
+    setStatus("Exported " + state.items.length + " items.");
+  });
+  $("exportCsvBtn").addEventListener("click", function () {
+    var q = function (s) { s = String(s); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    var rows = ["Item,Frequency,Decision,Would miss,W (cm),H (cm),D (cm),Volume (L),Size (1-5),Alternative,Supplements,Give to,Note"].concat(state.items.map(function (i) { return [q(i.name), q(FREQ[i.freq]), q(i.decision), q(MISS[i.miss] || ""), i.w || "", i.h || "", i.d || "", volL(i) ? Math.round(volL(i) * 10) / 10 : "", sizeLevel(volL(i)) || "", q(i.alt), q(i.supp.join("; ")), q(i.giveTo), q(i.note)].join(","); }));
+    download(fileBase() + ".csv", "﻿" + rows.join("\r\n"), "text/csv");
+    setStatus("Exported " + state.items.length + " items as CSV.");
+  });
+
+  var importBtn = $("importBtn"), importFile = $("importFile");
+  importBtn.addEventListener("click", function () {
+    if (pendingImport) { state = pendingImport; pendingImport = null; importBtn.textContent = "Import JSON"; titleEl.value = state.title; document.title = state.title; save(); render(); setStatus("Imported " + state.items.length + " items."); return; }
+    importFile.value = ""; importFile.click();
+  });
+  importFile.addEventListener("change", function () {
+    var f = importFile.files && importFile.files[0]; if (!f) return;
+    var r = new FileReader();
+    r.onload = function () {
+      try {
+        var parsed = JSON.parse(String(r.result));
+        if (!parsed || !Array.isArray(parsed.items)) throw new Error("shape");
+        var next = clean(parsed);
+        if (!state.items.length) { state = next; titleEl.value = state.title; document.title = state.title; save(); render(); setStatus("Imported " + state.items.length + " items."); return; }
+        pendingImport = next; importBtn.textContent = "Replace " + state.items.length + " with " + next.items.length + "?";
+        setStatus("Importing replaces the current list. Tap the button again to confirm, or anywhere else to cancel.");
+      } catch (e) { setStatus("That file is not an Items export.", true); }
+    };
+    r.onerror = function () { setStatus("Could not read the file.", true); };
+    r.readAsText(f);
+  });
+
+  var clearBtn = $("clearBtn");
+  clearBtn.addEventListener("click", function () {
+    if (!clearArmed) { clearArmed = true; clearBtn.textContent = "Tap again to clear all"; return; }
+    state.items = []; clearArmed = false; clearBtn.textContent = "Clear list"; save(); render(); setStatus("List cleared.");
+  });
+  document.addEventListener("click", function (e) {
+    if (clearArmed && e.target !== clearBtn) { clearArmed = false; clearBtn.textContent = "Clear list"; }
+    if (pendingImport && e.target !== importBtn) { pendingImport = null; importBtn.textContent = "Import JSON"; setStatus(""); }
+  });
+
+  load();
+  titleEl.value = state.title; document.title = state.title;
+  if (!storageOk) setStatus("This browser is not saving the list (private window or blocked storage). Export it before closing.", true);
+  render();
+})();
+</script>
+</body>
+</html>
