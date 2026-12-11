@@ -7,7 +7,8 @@
 <title>Items</title>
 <style>
 /* One narrow column: add bar, tally chips, dense rows (name | 5-step meter | pack/home/leave), data tools at the bottom.
-   All data stays in this browser (localStorage). Export/Import moves it between devices. No network requests. */
+   Data lives in this browser (localStorage). Export/Import moves it by hand. Optional Sync keeps browsers
+   the same through a private gist on the user's own GitHub account; that is the only network use. */
 :root {
   --bg: #ffde21; --surface: #ffffff; --fg: #2b2600; --muted: #5c5300; --line: #b89600; --pressed: #f5b800; --heart: #d1002c;
   --accent: #ffde21; --on-accent: #2b2600;
@@ -102,6 +103,11 @@ input.guess { font-style: italic; color: var(--muted); }
 .ghost { border: 1px solid var(--line); background: transparent; border-radius: 0; padding: 6px 12px; font-size: 0.85rem; }
 .ghost.danger { color: var(--danger); }
 .empty { padding: 28px 16px; text-align: center; color: var(--muted); }
+.sync { display: flex; flex-direction: column; gap: 10px; background: var(--surface); border: 2px solid var(--line); padding: 12px; }
+.sync p { margin: 0; font-size: 0.87rem; color: var(--muted); }
+.sync input { border: 1px solid var(--line); border-radius: 0; background: var(--bg); }
+.sync .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.sync .row input { flex: 1 1 200px; min-width: 0; padding: 0 12px; min-height: 34px; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
 @media (max-width: 420px) { .meter b { display: none; } .primary { width: 100%; margin-left: 0; } }
 </style>
@@ -110,7 +116,7 @@ input.guess { font-style: italic; color: var(--muted); }
 <div class="wrap">
   <header>
     <input class="title" id="title" type="text" maxlength="80" aria-label="List title" value="Items">
-    <p class="sub">Saved in this browser only. Use Export and Import to move it.</p>
+    <p class="sub" id="sub">Saved in this browser only. Use Export and Import to move it.</p>
   </header>
 
   <form class="add" id="addForm" autocomplete="off">
@@ -200,9 +206,31 @@ input.guess { font-style: italic; color: var(--muted); }
     <button class="ghost" id="exportBtn" type="button">Export JSON</button>
     <button class="ghost" id="exportCsvBtn" type="button">Export CSV</button>
     <button class="ghost" id="importBtn" type="button">Import JSON</button>
+    <button class="ghost" id="syncBtn" type="button" aria-expanded="false">Sync</button>
     <button class="ghost danger" id="clearBtn" type="button">Clear list</button>
     <input type="file" id="importFile" accept=".json,application/json" hidden>
   </div>
+  <div class="sync" id="syncPanel" hidden>
+    <div id="syncOff">
+      <p>Keeps this list the same on all your browsers, through a private gist on your own GitHub account. Paste a GitHub token that has only the "Gists: read and write" permission. It is stored in this browser and sent only to GitHub.</p>
+      <div class="row" style="margin-top:10px">
+        <input type="password" id="syncToken" placeholder="GitHub token" autocomplete="off" spellcheck="false" aria-label="GitHub token">
+        <button class="ghost" id="syncStart" type="button">Start syncing</button>
+      </div>
+    </div>
+    <div id="syncChoice" hidden>
+      <p id="syncChoiceText"></p>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost" id="syncUseRemote" type="button"></button>
+        <button class="ghost" id="syncUseLocal" type="button"></button>
+      </div>
+    </div>
+    <div class="row" id="syncOn" hidden>
+      <button class="ghost" id="syncNow" type="button">Sync now</button>
+      <button class="ghost danger" id="syncStop" type="button">Stop syncing on this browser</button>
+    </div>
+  </div>
+  <div class="status" id="syncStatus" role="status"></div>
 </div>
 
 <script>
@@ -242,14 +270,15 @@ input.guess { font-style: italic; color: var(--muted); }
     var ok = function (v) { return v >= 1 && v <= 100000; };
     return { flight: ok(flight) ? flight : CARRY.flight, car: ok(car) ? car : CARRY.car, pack: pack >= 1 && pack <= 10 ? pack : CARRY.pack };
   }
-  var state = { title: "Items", items: [], cats: [], carry: cleanCarry() };
+  var state = { title: "Items", items: [], cats: [], carry: cleanCarry(), updated: 0 };
   var filter = "all", catFilter = "", query = "", sortBy = "use", sortFlip = false, openId = null, confirmId = null, pendingImport = null, clearArmed = false, storageOk = true;
 
   function setStatus(text, err) { statusEl.textContent = text || ""; statusEl.classList.toggle("err", !!err); }
 
   function clean(raw) {
-    var out = { title: "Items", items: [], cats: [], carry: cleanCarry() };
+    var out = { title: "Items", items: [], cats: [], carry: cleanCarry(), updated: 0 };
     if (!raw || typeof raw !== "object") return out;
+    out.updated = Number(raw.updated) > 0 ? Number(raw.updated) : 0; // when the list was last changed, for sync
     out.carry = cleanCarry(raw.carry);
     (Array.isArray(raw.cats) ? raw.cats : []).slice(0, 100).forEach(function (c) {
       c = String(c == null ? "" : c).trim().slice(0, 40);
@@ -291,10 +320,13 @@ input.guess { font-style: italic; color: var(--muted); }
       if (state.title === "My List") state.title = "Items"; /* old default heading */ }
     catch (e) { storageOk = false; }
   }
-  function save() {
+  // saveLocal only writes to this browser. save() is for a change the user made: it stamps the
+  // time and, when sync is on, sends the list to the gist shortly after.
+  function saveLocal() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); storageOk = true; }
     catch (e) { storageOk = false; setStatus("This browser is not saving the list (private window or blocked storage). Export it before closing.", true); }
   }
+  function save() { state.updated = Date.now(); saveLocal(); schedulePush(); }
 
   function segValue(el) { var b = el.querySelector('[aria-pressed="true"]'); return b ? b.dataset.v : null; }
   function wireSeg(el) {
@@ -674,7 +706,7 @@ input.guess { font-style: italic; color: var(--muted); }
     return slug + "-" + new Date().toISOString().slice(0, 10);
   }
   $("exportBtn").addEventListener("click", function () {
-    download(fileBase() + ".json", JSON.stringify({ app: "items", version: 1, exported: new Date().toISOString(), title: state.title, carry: state.carry, cats: state.cats, items: state.items }, null, 2), "application/json");
+    download(fileBase() + ".json", JSON.stringify({ app: "items", version: 1, exported: new Date().toISOString(), updated: state.updated, title: state.title, carry: state.carry, cats: state.cats, items: state.items }, null, 2), "application/json");
     setStatus("Exported " + state.items.length + " items.");
   });
   $("exportCsvBtn").addEventListener("click", function () {
@@ -716,10 +748,142 @@ input.guess { font-style: italic; color: var(--muted); }
     if (pendingImport && e.target !== importBtn) { pendingImport = null; importBtn.textContent = "Import JSON"; setStatus(""); }
   });
 
-  load();
+  // ---------------------------------------------------------------- Sync through a private gist
+  // The whole list is one file in one private gist. Each copy carries the time of its last change;
+  // the newer copy wins. The token never leaves this browser except in requests to api.github.com.
+  var SYNC_KEY = "items.sync", SYNC_FILE = "items-sync.json", API = "https://api.github.com";
+  var sync = { token: "", gistId: "" }, pushTimer = null, dirty = false, pendingChoice = null;
+  function setSync(text, err) { $("syncStatus").textContent = text || ""; $("syncStatus").classList.toggle("err", !!err); }
+  function clock() { return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+  function syncOn() { return !!(sync.token && sync.gistId && !pendingChoice); }
+  function loadSync() {
+    try { var v = JSON.parse(localStorage.getItem(SYNC_KEY) || "null"); if (v && typeof v.token === "string" && v.token && v.gistId) sync = { token: v.token, gistId: String(v.gistId) }; }
+    catch (e) {}
+  }
+  function storeSync() {
+    try { if (sync.token && sync.gistId) localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); else localStorage.removeItem(SYNC_KEY); }
+    catch (e) {}
+  }
+  function gh(method, path, body) {
+    return fetch(API + path, {
+      method: method, cache: "no-store", // no-store: GitHub lets browsers reuse an answer for a minute, which would hide fresh changes
+      headers: { "Authorization": "Bearer " + sync.token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      if (!r.ok) { var e = new Error("GitHub answered " + r.status); e.status = r.status; throw e; }
+      return r.json();
+    });
+  }
+  function syncFile() {
+    var files = {};
+    files[SYNC_FILE] = { content: JSON.stringify({ app: "items", version: 1, updated: state.updated, title: state.title, carry: state.carry, cats: state.cats, items: state.items }, null, 1) };
+    return files;
+  }
+  function syncFail(e) {
+    var st = e && e.status;
+    if (st === 401) setSync("GitHub rejected the token (expired or revoked). Stop syncing and paste a new one.", true);
+    else if (st === 403) setSync("GitHub refused the request. Check the token has the Gists read and write permission, or wait a few minutes.", true);
+    else if (st === 404) setSync("The synced gist is gone. Stop syncing and start again to make a new one.", true);
+    else if (st) setSync("Sync failed: " + e.message + ". Will try again on the next change.", true);
+    else setSync("Offline. Changes are kept here and sync when the connection is back.", true);
+  }
+  function push() {
+    if (!syncOn()) return Promise.resolve();
+    clearTimeout(pushTimer); setSync("Saving…");
+    var sent = state.updated;
+    return gh("PATCH", "/gists/" + sync.gistId, { files: syncFile() }).then(function () {
+      if (state.updated === sent) { dirty = false; setSync("Synced " + clock()); } // otherwise a newer change is already queued
+    }).catch(syncFail);
+  }
+  function schedulePush() {
+    if (!syncOn()) return;
+    dirty = true; clearTimeout(pushTimer); pushTimer = setTimeout(push, 1500); setSync("Saving…");
+  }
+  function readRemote() {
+    return gh("GET", "/gists/" + sync.gistId).then(function (g) {
+      var f = g.files && g.files[SYNC_FILE];
+      if (!f) { var e = new Error("the gist has no " + SYNC_FILE); e.status = 404; throw e; }
+      if (f.truncated) throw new Error("the synced list is too large to read");
+      return JSON.parse(f.content);
+    });
+  }
+  function adopt(raw) { // take the gist's copy as this browser's list
+    state = clean(raw); saveLocal();
+    titleEl.value = state.title; document.title = state.title; render();
+  }
+  // Newer copy wins. Skipped while a change is waiting to be sent or an item is open for editing.
+  function pull() {
+    if (!syncOn() || dirty || openId) return Promise.resolve();
+    return readRemote().then(function (raw) {
+      var theirs = Number(raw.updated) || 0, ours = state.updated || 0;
+      if (dirty || openId) return;
+      if (theirs > ours) { adopt(raw); setSync("Synced " + clock()); }
+      else if (theirs < ours) return push();
+      else setSync("Synced " + clock());
+    }).catch(syncFail);
+  }
+  function connect(token) {
+    sync = { token: token, gistId: "" }; setSync("Connecting to GitHub…");
+    return gh("GET", "/gists?per_page=100").then(function (list) {
+      var found = (Array.isArray(list) ? list : []).filter(function (g) { return g.files && g.files[SYNC_FILE]; })[0];
+      if (!found) { // first browser: make the gist from this list
+        if (!state.updated) { state.updated = Date.now(); saveLocal(); }
+        return gh("POST", "/gists", { description: "Items list (kept in sync by the Items page)", public: false, files: syncFile() }).then(function (g) {
+          sync.gistId = g.id; storeSync(); setSync("Synced " + clock());
+        });
+      }
+      sync.gistId = found.id;
+      return readRemote().then(function (raw) {
+        var remote = clean(raw), same = JSON.stringify(remote.items) === JSON.stringify(state.items);
+        if (!state.items.length || same) { storeSync(); adopt(raw); setSync("Synced " + clock()); }
+        else if (!remote.items.length) { storeSync(); state.updated = Date.now(); saveLocal(); return push(); }
+        else { // both have items and they differ: the user decides which one to keep
+          pendingChoice = raw;
+          $("syncChoiceText").textContent = "The synced list has " + remote.items.length + (remote.items.length === 1 ? " item" : " items") + " and this browser has " + state.items.length + ". Which one do you want to keep? The other is replaced.";
+          $("syncUseRemote").textContent = "Use the synced list (" + remote.items.length + ")";
+          $("syncUseLocal").textContent = "Use this browser's list (" + state.items.length + ")";
+          setSync("Waiting for your choice.");
+        }
+      });
+    }).catch(function (e) { sync = { token: "", gistId: "" }; pendingChoice = null; syncFail(e); if (e && e.status === 401) setSync("GitHub did not accept that token.", true); })
+      .then(syncUI);
+  }
+  function syncUI() {
+    var on = syncOn();
+    $("syncOff").hidden = on || !!pendingChoice; $("syncChoice").hidden = !pendingChoice; $("syncOn").hidden = !on;
+    $("syncBtn").textContent = on ? "Sync: on" : "Sync";
+    $("sub").textContent = on ? "Synced through a private gist on your GitHub account." : "Saved in this browser only. Use Export and Import to move it.";
+  }
+  $("syncBtn").addEventListener("click", function () {
+    var p = $("syncPanel"); p.hidden = !p.hidden; $("syncBtn").setAttribute("aria-expanded", p.hidden ? "false" : "true");
+  });
+  function startSync() {
+    var t = $("syncToken").value.trim(); if (!t) return;
+    $("syncToken").value = ""; // never kept on screen
+    connect(t);
+  }
+  $("syncStart").addEventListener("click", startSync);
+  $("syncToken").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); startSync(); } });
+  $("syncUseRemote").addEventListener("click", function () {
+    var raw = pendingChoice; if (!raw) return; pendingChoice = null; storeSync(); adopt(raw); setSync("Synced " + clock()); syncUI();
+  });
+  $("syncUseLocal").addEventListener("click", function () {
+    if (!pendingChoice) return; pendingChoice = null; storeSync(); state.updated = Date.now(); saveLocal(); syncUI(); push();
+  });
+  $("syncNow").addEventListener("click", function () { if (dirty) push(); else pull(); });
+  $("syncStop").addEventListener("click", function () {
+    clearTimeout(pushTimer); sync = { token: "", gistId: "" }; dirty = false; storeSync(); syncUI();
+    setSync("Sync is off on this browser. The list stays here; the gist is left as it is.");
+  });
+  // Coming back to the tab: fetch what other browsers changed. Leaving it: send anything still waiting.
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { if (dirty) push(); } else pull(); });
+  window.addEventListener("online", function () { if (dirty) push(); else pull(); });
+
+  load(); loadSync(); syncUI();
   titleEl.value = state.title; document.title = state.title;
   if (!storageOk) setStatus("This browser is not saving the list (private window or blocked storage). Export it before closing.", true);
   render();
+  pull();
 })();
 </script>
 </body>
