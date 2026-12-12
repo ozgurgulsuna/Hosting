@@ -137,6 +137,10 @@ input.guess { font-style: italic; color: var(--muted); }
   #newFreq button { flex: 1 1 auto; padding: 7px 3px; font-size: 0.93rem; }
   .how .seg { display: flex; flex: 1 1 100%; flex-wrap: nowrap; }
   .how .seg button { flex: 1 1 auto; min-width: 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+  /* Edit row: the three size boxes shrink so Delete stays beside them. */
+  .item .edit > input, .item .edit .combo { flex-basis: 100%; }
+  .item .edit .dims { flex: 1 1 200px; min-width: 0; }
+  .item .edit .dims input { flex: 1 1 0; width: 0; min-width: 40px; }
   .find .seg { display: flex; flex: 1 1 100%; }
   .find .seg button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
 }
@@ -312,7 +316,7 @@ input.guess { font-style: italic; color: var(--muted); }
   var listEl = $("list"), statusEl = $("status"), tallyEl = $("tally"), titleEl = $("title");
   // Carry: how much fits per trip, how many trips, and a packing factor. Item sizes are outer
   // boxes (W x H x D), which overstate what things take up once packed; dividing by the factor corrects that.
-  var CARRY = { flight: 150, car: 350, pack: 2 };
+  var CARRY = { flight: 150, car: 350, pack: 1.5 };
   function cleanCarry(c) {
     c = c && typeof c === "object" ? c : {};
     // "per" is the per-trip figure from before flights and car loads were separate.
@@ -702,7 +706,9 @@ input.guess { font-style: italic; color: var(--muted); }
           dm.appendChild(x);
         });
         dm.appendChild(el("span", "", "cm"));
-        var del = el("button", "ghost danger", confirmId === it.id ? "Tap again to delete" : "Delete"); del.type = "button"; del.dataset.act = "del"; del.dataset.id = it.id;
+        var del = el("button", "ghost danger", confirmId === it.id ? "Sure?" : "Delete"); del.type = "button"; del.style.minWidth = "4.9em"; // short confirm text, same width, so it stays on the line on a phone
+        if (confirmId === it.id) { del.style.background = "var(--danger)"; del.style.color = "#fff"; del.style.borderColor = "var(--danger)"; del.setAttribute("aria-label", "Tap again to delete"); }
+        del.type = "button"; del.dataset.act = "del"; del.dataset.id = it.id;
         ed.appendChild(n); ed.appendChild(cb); ed.appendChild(al); ed.appendChild(sp); ed.appendChild(gv); ed.appendChild(nt); ed.appendChild(dm); ed.appendChild(del);
         // Autosave: a field is stored as soon as it is changed and left; Enter stores and closes.
         ed.addEventListener("change", function () {
