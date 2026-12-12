@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Items</title>
 <style>
-/* One narrow column: add bar, tally chips, dense rows (name | 5-step meter | pack/home/leave), data tools at the bottom.
+/* One narrow column: add bar, tally chips, dense rows (name | 5-step meter | pack/later/home/leave), data tools at the bottom.
    Data lives in this browser (localStorage). Export/Import moves it by hand. Optional Sync keeps browsers
    the same through a private gist on the user's own GitHub account; that is the only network use. */
 :root {
@@ -66,6 +66,7 @@ button { cursor: pointer; }
 .meter b { font-weight: 500; font-size: 0.8rem; margin-left: 5px; color: var(--muted); width: 4.6em; white-space: nowrap; text-align: left; align-self: center; }
 .dec-btn { border: 1px solid var(--line); border-radius: 0; padding: 4px 12px; font-size: 0.82rem; font-weight: 600; background: transparent; min-width: 66px; }
 .dec-btn.pack { background: var(--accent); color: var(--on-accent); border-color: var(--line); }
+.dec-btn.later { background: var(--accent); color: var(--on-accent); border-color: var(--line); border-style: dashed; }
 .dec-btn.home { background: var(--pressed); color: var(--on-accent); border-color: var(--line); }
 .dec-btn.leave { background: var(--surface); color: var(--muted); border-color: var(--line); }
 .dec-btn.none { color: var(--muted); font-weight: 500; border-style: dashed; }
@@ -166,6 +167,7 @@ input.guess { font-style: italic; color: var(--muted); }
       </span>
       <div class="seg dec" id="newDec" role="group" aria-label="Decision">
         <button type="button" data-v="pack" aria-pressed="true" title="Comes with me, by plane">Pack</button>
+        <button type="button" data-v="later" aria-pressed="false" title="Flies with me on a later trip; waits in my hometown until then">Later</button>
         <button type="button" data-v="home" aria-pressed="false" title="Stored in my hometown, by car">Home</button>
         <button type="button" data-v="leave" aria-pressed="false">Leave</button>
       </div>
@@ -189,6 +191,11 @@ input.guess { font-style: italic; color: var(--muted); }
       <span class="carry-out" id="packOut" role="status"></span>
     </div>
     <div class="bar"><i id="packFill"></i></div>
+    <div class="carry-row">
+      <span class="label">Later</span>
+      <span class="carry-out" id="laterOut" role="status"></span>
+    </div>
+    <div class="bar"><i id="laterFill"></i></div>
     <div class="carry-row">
       <span class="label">Home</span>
       <input type="number" id="carryCar" min="1" max="100000" step="any" inputmode="decimal" aria-label="Litres per car load"><span>L per car load</span>
@@ -236,8 +243,9 @@ input.guess { font-style: italic; color: var(--muted); }
 <script>
 (function () {
   var KEY = "items.v1", OLD_KEYS = ["list.v1", "lister.v1"]; // OLD_KEYS: data saved under the earlier names List and Lister
-  // Where an item goes: Pack = comes with me by plane, Home = hometown by car, Leave = given away or discarded.
-  var DEC = { pack: "Pack", home: "Home", leave: "Leave" }, DEC_ORDER = ["pack", "home", "leave"];
+  // Where an item goes: Pack = comes with me by plane, Later = flies on a later trip and waits in my
+  // hometown until then, Home = hometown by car, Leave = given away or discarded.
+  var DEC = { pack: "Pack", later: "Later", home: "Home", leave: "Leave" }, DEC_ORDER = ["pack", "later", "home", "leave"];
   // How a left item goes; Give is the default. "ask" is the prompt of the detail box next to the buttons.
   var HOW = {
     give: { label: "Give", ask: "Person's name", join: " to: " }, sell: { label: "Sell", ask: "Approx. price", join: " for ≈ " },
@@ -467,7 +475,7 @@ input.guess { font-style: italic; color: var(--muted); }
   });
 
   function renderTally() {
-    var n = { pack: 0, home: 0, leave: 0, "": 0 }, daily = 0;
+    var n = { pack: 0, later: 0, home: 0, leave: 0, "": 0 }, daily = 0;
     state.items.forEach(function (i) { n[i.decision]++; if (i.freq === 5) daily++; });
     var defs = [["all", "All " + state.items.length], ["daily", "Daily " + daily]].concat(DEC_ORDER.map(function (d) { return [d, DEC[d] + " " + n[d]]; }));
     tallyEl.textContent = "";
@@ -529,10 +537,11 @@ input.guess { font-style: italic; color: var(--muted); }
   }
   $("search").addEventListener("input", function () { query = $("search").value.trim().toLowerCase(); render(); });
   function renderVolume() {
-    var v = { pack: 0, home: 0, leave: 0, "": 0 }, unsized = 0;
+    var v = { pack: 0, later: 0, home: 0, leave: 0, "": 0 }, unsized = 0;
     state.items.forEach(function (i) { var l = volL(i); if (l) v[i.decision] += l; else unsized++; });
     var parts = [];
     if (v.pack) parts.push("Pack ≈ " + fmtVol(v.pack));
+    if (v.later) parts.push("Later ≈ " + fmtVol(v.later));
     if (v.home) parts.push("Home ≈ " + fmtVol(v.home));
     if (v.leave) parts.push("Leave ≈ " + fmtVol(v.leave));
     if (v[""]) parts.push("Undecided ≈ " + fmtVol(v[""]));
@@ -543,13 +552,19 @@ input.guess { font-style: italic; color: var(--muted); }
     var c = state.carry;
     [["carryFlight", c.flight], ["carryCar", c.car], ["carryPack", c.pack]].forEach(function (f) { var inp = $(f[0]); if (document.activeElement !== inp) inp.value = f[1]; });
     var L = function (l) { return (l < 10 ? Math.round(l * 10) / 10 : Math.round(l)) + " L"; }; // always litres here
-    // One line per destination: packed volume, how many trips that takes, and the room left on the last one.
-    [["pack", c.flight, "flight", "flights", "packOut", "packFill"], ["home", c.car, "car load", "car loads", "homeOut", "homeFill"]].forEach(function (d) {
-      var vol = 0, unsized = 0;
-      state.items.forEach(function (i) { if (i.decision !== d[0]) return; var l = volL(i); if (l) vol += l; else unsized++; });
+    // One line per kind of trip: packed volume, how many trips that takes, and the room left on the last one.
+    // Later items wait in the hometown, so they ride in the car as well as on a later flight.
+    [[["pack"], c.flight, "flight", "flights", "packOut", "packFill"], [["later"], c.flight, "later flight", "later flights", "laterOut", "laterFill"],
+     [["home", "later"], c.car, "car load", "car loads", "homeOut", "homeFill"]].forEach(function (d) {
+      var vol = 0, unsized = 0, later = 0;
+      state.items.forEach(function (i) {
+        if (d[0].indexOf(i.decision) < 0) return;
+        var l = volL(i); if (l) { vol += l; if (i.decision === "later") later += l; } else unsized++;
+      });
       var packed = vol / c.pack, trips = Math.ceil(packed / d[1] - 1e-9), text;
       if (!packed) text = "nothing sized yet";
       else text = "≈ " + L(packed) + " packed → " + trips + " " + (trips === 1 ? d[2] : d[3]) + " · " + L(trips * d[1] - packed) + " spare";
+      if (d[0].length > 1 && later) text += " · " + L(later / c.pack) + " of it Later";
       if (unsized) text += " · " + unsized + " without a size";
       $(d[4]).textContent = text;
       $(d[5]).style.width = (packed ? Math.min(100, packed / (trips * d[1]) * 100) : 0) + "%";
