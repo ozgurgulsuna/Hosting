@@ -2,9 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Items</title>
+<meta name="description" content="What to pack, send home or leave before a move.">
+<meta name="theme-color" content="#ffde21">
+<link rel="icon" type="image/png" href="icon-64.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Items">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Items">
+<meta property="og:description" content="What to pack, send home or leave before a move.">
+<meta property="og:url" content="https://www.ozgurgulsuna.com/items/">
+<meta property="og:image" content="https://www.ozgurgulsuna.com/items/thumb.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 /* One narrow column: add bar, tally chips, dense rows (name | 5-step meter | pack/later/home/leave), data tools at the bottom.
    Data lives in this browser (localStorage). Export/Import moves it by hand. Optional Sync keeps browsers
@@ -17,14 +30,18 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.45; padding: 20px 16px 48px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.45; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 .wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 h1 { font-size: 1.5rem; font-weight: 600; margin: 0; }
 .title { font: inherit; font-size: 1.6rem; font-weight: 800; color: inherit; background: transparent; border: 0; border-bottom: 2px solid transparent; width: 100%; padding: 0; }
 .title:hover, .title:focus { border-bottom-color: var(--line); outline: none; }
 .sub { color: var(--muted); margin: 2px 0 0; font-size: 0.87rem; }
-button, input { font: inherit; color: inherit; }
-button { cursor: pointer; }
+/* iOS Safari rounds and shades inputs and buttons by default, and delays taps to wait for a double-tap zoom. */
+button, input { font: inherit; color: inherit; border-radius: 0; touch-action: manipulation; }
+input { -webkit-appearance: none; appearance: none; }
+input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--line); outline-offset: 2px; }
 .add { background: var(--surface); border: 2px solid var(--line); border-radius: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .add input[type="text"] { width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 0; background: var(--bg); }
@@ -110,7 +127,32 @@ input.guess { font-style: italic; color: var(--muted); }
 .sync .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .sync .row input { flex: 1 1 200px; min-width: 0; padding: 0 12px; min-height: 34px; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
-@media (max-width: 420px) { .meter b { display: none; } .primary { width: 100%; margin-left: 0; } }
+@media (max-width: 480px) {
+  .meter b { display: none; } .primary { width: 100%; margin-left: 0; }
+  /* Button groups in the add form span the full width in equal parts instead of spilling over the edge. */
+  .add .field.wide, .add .dec { flex: 1 1 100%; }
+  .add .field.wide > .seg { display: flex; flex: 1 1 auto; } .add .dec { display: flex; }
+  .add .field.wide > .seg button, .add .dec button { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; }
+  .add .field.wide { gap: 8px; min-width: 0; } .add .field.wide > .seg { min-width: 0; }
+  #newFreq button { flex: 1 1 auto; padding: 7px 3px; font-size: 0.93rem; }
+  .how .seg { display: flex; flex: 1 1 100%; flex-wrap: nowrap; }
+  .how .seg button { flex: 1 1 auto; min-width: 0; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+  .find .seg { display: flex; flex: 1 1 100%; }
+  .find .seg button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; }
+}
+/* Touch screens: text boxes below 16px make iOS zoom the page on focus, and fingers need taller targets. */
+@media (pointer: coarse) {
+  input { font-size: 16px; }
+  .title { font-size: 1.6rem; }
+  .seg button, .find .seg button { min-height: 40px; }
+  .chip { padding: 8px 12px; }
+  .dec-btn { padding: 8px 12px; }
+  .ghost { padding: 9px 13px; }
+  .combo-list li { padding: 11px 12px; }
+  .meter { padding: 10px 4px; }
+  .dims input, .edit .dims input { width: 62px; }
+  .carry input { width: 70px; padding: 7px 4px; }
+}
 </style>
 </head>
 <body>
@@ -155,7 +197,7 @@ input.guess { font-style: italic; color: var(--muted); }
       <span class="dim-out" id="newVol" aria-live="polite"></span>
     </div>
     <div class="add-row">
-      <span class="field">
+      <span class="field wide">
       <span class="label">Use</span>
       <div class="seg" id="newFreq" role="group" aria-label="How often used">
         <button type="button" data-v="5" aria-pressed="true" title="Every day">Daily</button>
@@ -311,6 +353,7 @@ input.guess { font-style: italic; color: var(--muted); }
         howNote: String(v.howNote != null ? v.howNote : v.giveTo == null ? "" : v.giveTo).trim().slice(0, 120),
         supp: parseSupp(v.supp),
         miss: MISS.hasOwnProperty(v.miss) ? v.miss : "",
+        added: cleanAdded(v.added, v.id),
         w: dimNum(v.w), h: dimNum(v.h), d: dimNum(v.d)
       });
     });
@@ -321,6 +364,18 @@ input.guess { font-style: italic; color: var(--muted); }
     var arr = Array.isArray(v) ? v : String(v == null ? "" : v).split(",");
     return arr.map(function (x) { return String(x == null ? "" : x).trim().slice(0, 80); }).filter(Boolean).slice(0, 20);
   }
+  // When an item was added: ISO 8601 extended, local time with its UTC offset, e.g. 2026-12-12T16:45:10+03:00.
+  function isoNow(ms) {
+    var d = ms == null ? new Date() : new Date(ms), p = function (n) { return (n < 10 ? "0" : "") + n; }, o = -d.getTimezoneOffset(), a = Math.abs(o);
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + (o < 0 ? "-" : "+") + p(Math.floor(a / 60)) + ":" + p(a % 60);
+  }
+  // Items from before the date was stored: their id starts with the creation time (see newId), so it is recovered from there.
+  function cleanAdded(v, id) {
+    if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v) && !isNaN(Date.parse(v))) return v;
+    var t = typeof id === "string" && id.length > 6 ? parseInt(id.slice(0, -6), 36) : NaN;
+    return t > 1577836800000 && t < Date.now() + 864e5 ? isoNow(t) : "";
+  }
+  function addedMs(it) { return it.added ? Date.parse(it.added) : 0; }
   function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
   function load() {
@@ -510,7 +565,7 @@ input.guess { font-style: italic; color: var(--muted); }
     size: { label: "Size", arrow: "↓", cmp: function (a, b) { return volL(b) - volL(a); } },
     miss: { label: "Miss", arrow: "↓", cmp: function (a, b) { return MISS_RANK[b.miss] - MISS_RANK[a.miss]; } },
     cat: { label: "Category", arrow: "↑", cmp: function (a, b) { return (!a.cat - !b.cat) || a.cat.localeCompare(b.cat); } },
-    added: { label: "Newest", arrow: "↓", cmp: function (a, b) { return state.items.indexOf(b) - state.items.indexOf(a); } }
+    added: { label: "Added", arrow: "↓", cmp: function (a, b) { return (addedMs(b) - addedMs(a)) || state.items.indexOf(b) - state.items.indexOf(a); } }
   };
   function sortRows(rows) {
     var cmp = SORTS[sortBy].cmp, dir = sortFlip ? -1 : 1;
@@ -598,6 +653,7 @@ input.guess { font-style: italic; color: var(--muted); }
       var li = el("li", "item");
       var name = el("button", "name", it.name); name.type = "button"; name.dataset.act = "open"; name.dataset.id = it.id;
       name.setAttribute("aria-expanded", openId === it.id ? "true" : "false");
+      if (it.added) name.title = "Added " + it.added.slice(0, 16).replace("T", " "); // only on hover, to keep the row clean
       var meter = el("button", "meter"); meter.type = "button"; meter.dataset.act = "freq"; meter.dataset.id = it.id;
       meter.setAttribute("aria-label", "Used " + FREQ[it.freq] + ". Tap to change.");
       for (var k = 1; k <= 5; k++) meter.appendChild(el("i", k <= it.freq ? "on" : ""));
@@ -615,7 +671,8 @@ input.guess { font-style: italic; color: var(--muted); }
         sz.appendChild(document.createTextNode(it.w + " × " + it.h + " × " + it.d + " cm · " + fmtVol(vl) + " · size " + lv + " of 5"));
       } else sz.textContent = "Size?";
       if (it.cat) { var ct = el("button", "tag cat", it.cat); ct.style.background = catColor(it.cat); ct.type = "button"; ct.dataset.act = "open"; ct.dataset.id = it.id; ct.title = "Category. Tap to edit."; tags.appendChild(ct); }
-      tags.appendChild(ms); tags.appendChild(sz); li.appendChild(tags);
+      tags.appendChild(ms); tags.appendChild(sz);
+      li.appendChild(tags);
       if (it.alt && openId !== it.id) li.appendChild(el("div", "note alt", "Instead: " + it.alt));
       if (it.supp.length && openId !== it.id) li.appendChild(el("div", "note supp", "Needs: " + it.supp.join(" · ")));
       if (it.decision === "leave" && it.how && openId !== it.id) li.appendChild(el("div", "note give", howText(it)));
@@ -703,7 +760,7 @@ input.guess { font-style: italic; color: var(--muted); }
   $("addForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var input = $("newName"), name = (input.value || "").trim(); if (!name) return;
-    state.items.push({ id: newId(), name: name, cat: useCat($("newCat").value), freq: Number(segValue($("newFreq"))) || 5, decision: segValue($("newDec")) || "pack", note: "", alt: ($("newAlt").value || "").trim(), how: segValue($("newDec")) === "leave" ? segValue($("newHow")) || "give" : "", howNote: segValue($("newDec")) === "leave" ? ($("newHowNote").value || "").trim() : "", supp: parseSupp($("newSupp").value), miss: segValue($("newMiss")) || "", w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) });
+    state.items.push({ id: newId(), added: isoNow(), name: name, cat: useCat($("newCat").value), freq: Number(segValue($("newFreq"))) || 5, decision: segValue($("newDec")) || "pack", note: "", alt: ($("newAlt").value || "").trim(), how: segValue($("newDec")) === "leave" ? segValue($("newHow")) || "give" : "", howNote: segValue($("newDec")) === "leave" ? ($("newHowNote").value || "").trim() : "", supp: parseSupp($("newSupp").value), miss: segValue($("newMiss")) || "", w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) });
     input.value = ""; $("newCat").value = ""; $("newCat").classList.remove("guess"); $("newCat").dataset.touched = ""; $("newAlt").value = ""; pressSeg($("newHow"), "give"); $("newHowNote").value = ""; showNewHow(); $("newSupp").value = ""; clearSeg($("newMiss")); $("newW").value = $("newH").value = $("newD").value = ""; showNewVol(); save(); if (storageOk) setStatus(""); render(); input.focus();
   });
 
@@ -726,7 +783,7 @@ input.guess { font-style: italic; color: var(--muted); }
   });
   $("exportCsvBtn").addEventListener("click", function () {
     var q = function (s) { s = String(s); if (/^[=+\-@]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-    var rows = ["Item,Category,Frequency,Decision,Would miss,W (cm),H (cm),D (cm),Volume (L),Size (1-5),Alternative,Supplements,Leave how,Leave detail,Note"].concat(state.items.map(function (i) { return [q(i.name), q(i.cat), q(FREQ[i.freq]), q(DEC[i.decision] || ""), q(MISS[i.miss] || ""), i.w || "", i.h || "", i.d || "", volL(i) ? Math.round(volL(i) * 10) / 10 : "", sizeLevel(volL(i)) || "", q(i.alt), q(i.supp.join("; ")), q(i.decision === "leave" && HOW[i.how] ? HOW[i.how].label : ""), q(i.decision === "leave" ? i.howNote : ""), q(i.note)].join(","); }));
+    var rows = ["Item,Category,Frequency,Decision,Would miss,W (cm),H (cm),D (cm),Volume (L),Size (1-5),Alternative,Supplements,Leave how,Leave detail,Note,Added"].concat(state.items.map(function (i) { return [q(i.name), q(i.cat), q(FREQ[i.freq]), q(DEC[i.decision] || ""), q(MISS[i.miss] || ""), i.w || "", i.h || "", i.d || "", volL(i) ? Math.round(volL(i) * 10) / 10 : "", sizeLevel(volL(i)) || "", q(i.alt), q(i.supp.join("; ")), q(i.decision === "leave" && HOW[i.how] ? HOW[i.how].label : ""), q(i.decision === "leave" ? i.howNote : ""), q(i.note), i.added].join(","); }));
     download(fileBase() + ".csv", "﻿" + rows.join("\r\n"), "text/csv");
     setStatus("Exported " + state.items.length + " items as CSV.");
   });
