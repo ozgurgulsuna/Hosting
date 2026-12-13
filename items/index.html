@@ -53,7 +53,19 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #newFreq button { padding: 7px 8px; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-.primary { margin-left: auto; border-radius: 0; padding: 9px 18px; background: var(--accent); color: var(--on-accent); border: 2px solid var(--line); font-weight: 700; }
+/* Add form rows fill the line edge to edge: button groups and size boxes stretch, labels share one width. */
+.add .field { flex: 1 1 auto; }
+.add .field.wide { flex: 1 1 100%; }
+.add .field > .label { flex: 0 0 auto; min-width: 3.9em; }
+.add .field > .seg, .add .field > .dims { display: flex; flex: 1 1 auto; }
+.add .field > .seg button { flex: 1 1 auto; }
+.add .field.wide > .seg button { flex: 1 1 0; }
+.add .dims input { flex: 1 1 58px; min-width: 0; }
+.dim-out:empty { display: none; }
+/* There is no Add button: the four destination buttons add the item. Enter in a text box adds it too. */
+.add .dec button { background: var(--accent); color: var(--on-accent); font-weight: 700; padding-top: 9px; padding-bottom: 9px; }
+.add .dec button:hover { background: var(--pressed); }
+.enter-add { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
 .tally { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { border: 1px solid var(--line); background: var(--surface); border-radius: 0; padding: 5px 12px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] { background: var(--pressed); color: var(--on-accent); font-weight: 700; }
@@ -128,11 +140,9 @@ input.guess { font-style: italic; color: var(--muted); }
 .sync .row input { flex: 1 1 200px; min-width: 0; padding: 0 12px; min-height: 34px; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 14px; }
 @media (max-width: 480px) {
-  .meter b { display: none; } .primary { width: 100%; margin-left: 0; }
+  .meter b { display: none; }
   /* Button groups in the add form span the full width in equal parts instead of spilling over the edge. */
-  .add .field.wide, .add .dec { flex: 1 1 100%; }
-  .add .field.wide > .seg { display: flex; flex: 1 1 auto; } .add .dec { display: flex; }
-  .add .field.wide > .seg button, .add .dec button { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; }
+  .add .field.wide > .seg button { min-width: 0; padding-left: 2px; padding-right: 2px; }
   .add .field.wide { gap: 8px; min-width: 0; } .add .field.wide > .seg { min-width: 0; }
   #newFreq button { flex: 1 1 auto; padding: 7px 3px; font-size: 0.93rem; }
   .how .seg { display: flex; flex: 1 1 100%; flex-wrap: nowrap; }
@@ -211,13 +221,16 @@ input.guess { font-style: italic; color: var(--muted); }
         <button type="button" data-v="1" aria-pressed="false" title="Almost never">Rarely</button>
       </div>
       </span>
-      <div class="seg dec" id="newDec" role="group" aria-label="Decision">
+      <span class="field wide">
+      <span class="label">Add to</span>
+      <div class="seg dec" id="newDec" role="group" aria-label="Add the item to">
         <button type="button" data-v="pack" aria-pressed="true" title="Comes with me, by plane">Pack</button>
         <button type="button" data-v="later" aria-pressed="false" title="Flies with me on a later trip; waits in my hometown until then">Later</button>
         <button type="button" data-v="home" aria-pressed="false" title="Stored in my hometown, by car">Home</button>
         <button type="button" data-v="leave" aria-pressed="false">Leave</button>
       </div>
-      <button class="primary" type="submit">Add</button>
+      </span>
+      <button class="enter-add" type="submit" tabindex="-1" aria-hidden="true">Add</button>
     </div>
   </form>
 
@@ -416,7 +429,13 @@ input.guess { font-style: italic; color: var(--muted); }
   }
   $("newHow").addEventListener("click", function () { if (segValue($("newHow"))) pressSeg($("newDec"), "leave"); showNewHow(); });
   $("newHowNote").addEventListener("input", function () { if ($("newHowNote").value && segValue($("newDec")) !== "leave") { pressSeg($("newDec"), "leave"); showNewHow(); } });
-  $("newDec").addEventListener("click", function () { if (segValue($("newDec")) !== "leave") $("newHowNote").value = ""; showNewHow(); });
+  $("newDec").addEventListener("click", function (e) {
+    if (segValue($("newDec")) !== "leave") $("newHowNote").value = ""; showNewHow();
+    // The destination buttons are the Add button: a tap adds the item straight to that destination.
+    if (!e.target.closest("button")) return;
+    if (!($("newName").value || "").trim()) { pressSeg($("newDec"), "pack"); showNewHow(); setStatus("Type the item's name first."); $("newName").focus(); return; }
+    $("addForm").dispatchEvent(new Event("submit", { cancelable: true }));
+  });
   showNewHow();
   function clearSeg(el) { el.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", "false"); }); }
 
@@ -767,7 +786,7 @@ input.guess { font-style: italic; color: var(--muted); }
     e.preventDefault();
     var input = $("newName"), name = (input.value || "").trim(); if (!name) return;
     state.items.push({ id: newId(), added: isoNow(), name: name, cat: useCat($("newCat").value), freq: Number(segValue($("newFreq"))) || 5, decision: segValue($("newDec")) || "pack", note: "", alt: ($("newAlt").value || "").trim(), how: segValue($("newDec")) === "leave" ? segValue($("newHow")) || "give" : "", howNote: segValue($("newDec")) === "leave" ? ($("newHowNote").value || "").trim() : "", supp: parseSupp($("newSupp").value), miss: segValue($("newMiss")) || "", w: dimNum($("newW").value), h: dimNum($("newH").value), d: dimNum($("newD").value) });
-    input.value = ""; $("newCat").value = ""; $("newCat").classList.remove("guess"); $("newCat").dataset.touched = ""; $("newAlt").value = ""; pressSeg($("newHow"), "give"); $("newHowNote").value = ""; showNewHow(); $("newSupp").value = ""; clearSeg($("newMiss")); $("newW").value = $("newH").value = $("newD").value = ""; showNewVol(); save(); if (storageOk) setStatus(""); render(); input.focus();
+    input.value = ""; $("newCat").value = ""; $("newCat").classList.remove("guess"); $("newCat").dataset.touched = ""; $("newAlt").value = ""; pressSeg($("newDec"), "pack"); $("newHowNote").value = ""; showNewHow(); $("newSupp").value = ""; clearSeg($("newMiss")); $("newW").value = $("newH").value = $("newD").value = ""; showNewVol(); save(); if (storageOk) setStatus(""); render(); input.focus();
   });
 
   titleEl.addEventListener("change", function () {
